@@ -1,0 +1,13 @@
+# Blank issues stay on: the plugin links straight to /issues/new?title=&body=
+# with the versions already filled in (src/services/github-issue-url.ts).
+# Turning them off would send that link to the template chooser and drop the
+# prefilled body on the way.
+blank_issues_enabled: true
+
+contact_links:
+  - name: Reference
+    url: https://github.com/Dimagious/snipsidian/blob/main/docs/reference.md
+    about: Triggers, placeholders, tab stops, patterns and every setting. Worth a look before filing.
+  - name: Website
+    url: https://dimagious.github.io/snipsidian/
+    about: What Snipsy does, with examples.
