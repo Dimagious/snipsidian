@@ -25,6 +25,7 @@ interface SiteCheckModule {
     runChecks: (
         html: string,
         opts: {
+            plugins?: unknown[] | null;
             availableImages: Set<string>;
             siteFileExists: (ref: string) => boolean;
             siteFiles: Set<string>;
@@ -288,6 +289,19 @@ describe("site-check — runChecks, mutated fixtures each fail on exactly one ru
         const html = cleanPage.replace("img/picker-light.png", "img/missing.png");
         expect(runChecks(html, okOpts())).toEqual([
             'missing image: "img/missing.png" has no matching file under site/img/',
+        ]);
+    });
+
+    it("a placeholder left in the page is the only reported issue; version placeholders stay allowed", () => {
+        expect(runChecks(cleanPage, okOpts())).toEqual([]);
+        const html = cleanPage.replace("<section", "{{more:row}}<section");
+        expect(runChecks(html, okOpts())).toEqual(['unfilled placeholder "{{more:row}}": the author blocks were not put in']);
+    });
+
+    it("a page without the author blocks fails when plugins are given", () => {
+        const plugins = [{ id: "a", name: "A", url: "https://x.y/a/", tagline: "t", color: { light: "#112233", dark: "#aabbcc" }, mark: '<rect width="1" height="1"/>' }];
+        expect(runChecks(cleanPage, { ...okOpts(), plugins })).toEqual([
+            'more from the author: no "MORE FROM THE AUTHOR" block in the sidebar',
         ]);
     });
 
