@@ -29,6 +29,14 @@
  *     `srcset`, or a CSS `url(...)` pointing at an absolute `http(s)://` URL
  *     (an `<a href>` is a link, not a request, and stays exempt; fonts are
  *     self-hosted under `site/assets/fonts/` for exactly this reason)
+ *   - the "More from the author" block is in the sidebar, once, with one
+ *     entry per plugin of the author's plugins.json other than this one, with its name, URL, tagline, colours and mark, and this site
+ *     itself is not in them (`checkMoreBlocks`); a `{{more:...}}` placeholder
+ *     left in the filled page is reported too
+ *
+ * The plugins.json behind the blocks is read like `assemble-site.cjs` reads
+ * it (`scripts/plugins-block.cjs`): from https://dimagious.github.io/plugins.json,
+ * or from `PLUGINS_JSON=<path or url>`. A failed read fails the check.
  *
  * The functions above `main()` take plain strings, sets and maps, not the
  * filesystem, so they run the same way from the CI step and from
@@ -40,6 +48,15 @@ const fs = require("fs");
 const path = require("path");
 
 const SITE_URL = "https://dimagious.github.io/snipsidian/";
+
+const { esc, renderBlocks, loadPlugins } = require("./plugins-block.cjs");
+
+/** Puts the "More from the author" sidebar block in place of `{{more:sidebar}}`. Snipsy shows the author's plugins in the sidebar only, so `{{more:row}}` is not filled: a leftover one is reported by `runChecks`. Function replacer: a `$&` in a tagline is text. Throws when the page has the placeholder and no `blocks` were given. */
+function fillMore(html, blocks, pagePath = "index.html") {
+    if (!html.includes("{{more:sidebar}}")) return html;
+    if (!blocks) throw new Error(`${pagePath}: has a {{more:sidebar}} placeholder, but no plugins were given to fill it`);
+    return html.replaceAll("{{more:sidebar}}", () => blocks.sidebar);
+}
 
 // No `.claude` mention on this page is legitimate: unlike Dashy (which
 // writes a real vault path into a reader-facing button), Snipsy's site has
@@ -265,8 +282,41 @@ function findThirdPartyRequestUrls(html) {
     return urls;
 }
 
+/**
+ * The "More from the author" blocks on a filled page, against `plugins` (the
+ * author's plugins.json without this plugin, from `parsePlugins`). Returns a
+ * list of problems, empty when fine. It does not only compare the page with
+ * `renderBlocks`: each plugin's name, URL, tagline and both colours are looked
+ * for on their own, there must be exactly one sidebar entry per plugin, and this plugin's own site must not appear among them.
+ */
+function checkMoreBlocks(html, plugins, selfUrl = SITE_URL) {
+    const problems = [];
+    const sidebar = html.match(/<div class="tree-label"[^>]*>MORE FROM THE AUTHOR<\/div>[\s\S]*?(?=<div class="explorer-foot">)/);
+    if (!sidebar) problems.push('no "MORE FROM THE AUTHOR" block in the sidebar');
+    const sidebars = (html.match(/MORE FROM THE AUTHOR<\/div>/g) || []).length;
+    if (sidebars > 1) problems.push(`the sidebar block appears ${sidebars} times, expected once`);
+    for (const [where, block] of [["sidebar", sidebar && sidebar[0]]]) {
+        if (!block) continue;
+        const entries = block.match(/<a class="sibling more-item"/g) || [];
+        if (entries.length !== plugins.length) problems.push(`${where}: ${entries.length} plugins, plugins.json has ${plugins.length} besides this one`);
+        for (const p of plugins) {
+            for (const [what, needle] of [
+                ["URL", `href="${esc(p.url)}"`],
+                ["name", `<b>${esc(p.name)}</b>`],
+                ["tagline", `<small>${esc(p.tagline)}</small>`],
+                ["colours", `style="--c-light:${p.color.light};--c-dark:${p.color.dark}"`],
+                ["mark", `>${p.mark}</svg>`],
+            ]) {
+                if (!block.includes(needle)) problems.push(`${where}: ${p.name} (${p.id}) is missing its ${what}`);
+            }
+        }
+        if (block.includes(`href="${selfUrl}"`)) problems.push(`${where}: lists this plugin's own site`);
+    }
+    return problems;
+}
+
 /** Runs every check against one page and returns a list of human-readable issue strings, empty when the page is clean. */
-function runChecks(html, { availableImages, siteFileExists, siteFiles, expectedUrl }) {
+function runChecks(html, { availableImages, siteFileExists, siteFiles, expectedUrl, plugins = null }) {
     const issues = [];
 
     for (const ref of findMissingImages(html, availableImages)) {
@@ -299,20 +349,42 @@ function runChecks(html, { availableImages, siteFileExists, siteFiles, expectedU
     for (const url of findThirdPartyRequestUrls(html)) {
         issues.push(`third-party request: "${url}"`);
     }
+    for (const m of html.matchAll(/\{\{more:[^}]*\}\}/g)) {
+        issues.push(`unfilled placeholder "${m[0]}": the author blocks were not put in`);
+    }
+    if (plugins) {
+        for (const problem of checkMoreBlocks(html, plugins)) {
+            issues.push(`more from the author: ${problem}`);
+        }
+    }
 
     return issues;
 }
 
-function main() {
+async function main() {
     const root = path.resolve(__dirname, "..");
     const siteDir = path.join(root, "site");
 
-    const html = fs.readFileSync(path.join(siteDir, "index.html"), "utf8");
+    let plugins;
+    try {
+        plugins = await loadPlugins(root);
+    } catch (err) {
+        console.error(`[site-check] ${err.message}`);
+        process.exit(1);
+    }
+
+    let html;
+    try {
+        html = fillMore(fs.readFileSync(path.join(siteDir, "index.html"), "utf8"), renderBlocks(plugins));
+    } catch (err) {
+        console.error(`[site-check] site/index.html: ${err.message}`);
+        process.exit(1);
+    }
     const availableImages = new Set(fs.readdirSync(path.join(siteDir, "img")));
     const siteFiles = new Set(fs.readdirSync(siteDir));
     const siteFileExists = (rel) => fs.existsSync(path.join(siteDir, rel));
 
-    const issues = runChecks(html, { availableImages, siteFileExists, siteFiles, expectedUrl: SITE_URL });
+    const issues = runChecks(html, { availableImages, siteFileExists, siteFiles, expectedUrl: SITE_URL, plugins });
 
     if (issues.length > 0) {
         console.error(`[site-check] ${issues.length} issue(s) found in site/index.html:\n`);
@@ -322,7 +394,7 @@ function main() {
         process.exit(1);
     }
 
-    console.log("[site-check] site/ is clean.");
+    console.log(`[site-check] site/ is clean (${plugins.length} other plugins in the author block).`);
 }
 
 module.exports = {
@@ -342,9 +414,14 @@ module.exports = {
     findMissingVersionPlaceholders,
     findHardcodedVersionStrings,
     findThirdPartyRequestUrls,
+    fillMore,
+    checkMoreBlocks,
     runChecks,
 };
 
 if (require.main === module) {
-    main();
+    main().catch((err) => {
+        console.error(`[site-check] ${err.stack || err}`);
+        process.exit(1);
+    });
 }

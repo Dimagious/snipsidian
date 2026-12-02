@@ -1,0 +1,37 @@
+{
+  "about": "Obsidian plugins by Dimagious. Each plugin site builds its 'More from the author' block from this file and leaves itself out. mark: the inside of an SVG with viewBox 0 0 32 32; the tile and any cut-outs use currentColor, the glyph is white. The site sets color to color.light or color.dark by theme.",
+  "plugins": [
+    {
+      "id": "snipsidian",
+      "name": "Snipsy",
+      "url": "https://dimagious.github.io/snipsidian/",
+      "tagline": "Type a trigger, get Markdown",
+      "color": { "light": "#0b8466", "dark": "#2fc49a" },
+      "mark": "<rect x=\"2\" y=\"2\" width=\"28\" height=\"28\" rx=\"7\" fill=\"currentColor\"/><rect x=\"7\" y=\"8\" width=\"8\" height=\"3\" rx=\"1.5\" fill=\"#fff\" fill-opacity=\".6\"/><path d=\"M18.5 7l3 2.5-3 2.5\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"7\" y=\"15\" width=\"18\" height=\"3\" rx=\"1.5\" fill=\"#fff\"/><rect x=\"7\" y=\"21\" width=\"10\" height=\"3\" rx=\"1.5\" fill=\"#fff\"/><rect x=\"19.5\" y=\"19.5\" width=\"2\" height=\"6\" rx=\"1\" fill=\"#fff\"/>"
+    },
+    {
+      "id": "dashsidian",
+      "name": "Dashy",
+      "url": "https://dimagious.github.io/dashsidian/",
+      "tagline": "A dashboard inside a note",
+      "color": { "light": "#7c5ce8", "dark": "#8b6cef" },
+      "mark": "<rect x=\"2\" y=\"2\" width=\"28\" height=\"28\" rx=\"7\" fill=\"currentColor\"/><rect x=\"7\" y=\"7.5\" width=\"11\" height=\"3\" rx=\"1.5\" fill=\"#fff\"/><rect x=\"7\" y=\"13\" width=\"8.5\" height=\"7\" rx=\"2\" fill=\"#fff\" fill-opacity=\".55\"/><rect x=\"16.5\" y=\"13\" width=\"8.5\" height=\"7\" rx=\"2\" fill=\"#fff\"/><rect x=\"7\" y=\"22.5\" width=\"18\" height=\"3\" rx=\"1.5\" fill=\"#fff\" fill-opacity=\".35\"/><rect x=\"7\" y=\"22.5\" width=\"12\" height=\"3\" rx=\"1.5\" fill=\"#fff\"/>"
+    },
+    {
+      "id": "garmidian",
+      "name": "Garmy",
+      "url": "https://dimagious.github.io/garmidian/",
+      "tagline": "Your Garmin numbers in a note",
+      "color": { "light": "#0d8577", "dark": "#2bb5a3" },
+      "mark": "<rect x=\"2\" y=\"2\" width=\"28\" height=\"28\" rx=\"7\" fill=\"currentColor\"/><polyline points=\"5.5,17 10.5,17 13,11 16.5,22.5 19.5,14 21.5,17 26.5,17\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"7\" y=\"24.5\" width=\"4\" height=\"2\" rx=\"1\" fill=\"#fff\" fill-opacity=\".55\"/><rect x=\"12.5\" y=\"24.5\" width=\"7\" height=\"2\" rx=\"1\" fill=\"#fff\" fill-opacity=\".8\"/><rect x=\"21\" y=\"24.5\" width=\"4\" height=\"2\" rx=\"1\" fill=\"#fff\" fill-opacity=\".55\"/>"
+    },
+    {
+      "id": "flashidian",
+      "name": "Flashy",
+      "url": "https://dimagious.github.io/flashidian/",
+      "tagline": "Your notes are already flashcards",
+      "color": { "light": "#a8650a", "dark": "#f0b23e" },
+      "mark": "<rect x=\"2\" y=\"2\" width=\"28\" height=\"28\" rx=\"7\" fill=\"currentColor\"/><rect x=\"8\" y=\"10\" width=\"14\" height=\"15\" rx=\"2.5\" fill=\"#fff\" fill-opacity=\".45\"/><g transform=\"rotate(8 18 14.5)\"><rect x=\"11\" y=\"7\" width=\"14\" height=\"15\" rx=\"2.5\" fill=\"#fff\"/><path d=\"M20.4 8.6 14.2 15.6h3.9l-1.6 5.4 6.2-7.4h-3.9z\" fill=\"currentColor\"/></g>"
+    }
+  ]
+}
