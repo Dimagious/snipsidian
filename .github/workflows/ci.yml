@@ -16,7 +16,7 @@ jobs:
   # Node-only check, and the bundle artifact (snipsidian-bundle). coverage-artifact keeps the report for the
   # Codecov job below (snipsidian-coverage).
   kit:
-    uses: Dimagious/obsidian-plugin-dev-kit/.github/workflows/plugin-ci.yml@abbd501407745e636ee50a2c8725b0d861d6f8bc # v0.6.0
+    uses: Dimagious/obsidian-plugin-dev-kit/.github/workflows/plugin-ci.yml@7a2107e5782b1ee2319c2756cd05d48c41fef182 # v0.7.0
     with:
       coverage-artifact: true
 
