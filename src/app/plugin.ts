@@ -8,8 +8,7 @@ import { getCompiledPatterns, patternsSignature } from "../store/patterns";
 import { patternHealth, type CompiledPatterns, type PatternHealth } from "../engine/patterns";
 import { effectivePrefix, expandsOnTab, expandsOnType } from "../store/expansion-mode";
 import { isTextSnippetsData } from "../store/migrations";
-import { TEXT_SNIPPETS_PLUGIN_ID } from "../packages/text-snippets";
-import { backupOriginalData, migrateTextSnippetsData, protectUnknownData } from "./text-snippets-migration";
+import { backupOriginalData, migrateTextSnippetsData } from "./text-snippets-migration";
 import { sanitizeForNotice } from "../shared/notice-text";
 import { SnippetPickerService } from "../core/snippet-picker";
 import { openSnippetPickerModal } from "../ui/components/SnippetPickerModal";
@@ -107,14 +106,13 @@ export default class HotstringsPlugin extends Plugin {
             }
         });
 
-        const runExpandTrigger = (editor: Editor, manual = false): void => {
+        const runExpandTrigger = (editor: Editor): void => {
             expandTriggerAtCursor(
                 this.app,
                 editor,
                 () => getDict(this.settings),
                 getPrefix,
                 () => this.getPatterns(),
-                { manual },
             ).catch((err: unknown) => {
                 console.error("[snipsy] expand-trigger error", err);
             });
@@ -129,22 +127,6 @@ export default class HotstringsPlugin extends Plugin {
             icon: "zap",
             editorCallback: (editor) => runExpandTrigger(editor),
         });
-
-        // B-256: the compatibility build (this plugin shipped under the id of
-        // "Text Snippets") keeps that plugin's command id and name, so hotkeys
-        // users bound to it keep working. No default hotkey (the original's
-        // Mod+Tab never worked reliably: Cmd+Tab belongs to macOS, Ctrl+Tab
-        // switches tabs); plain Tab is the main path. Acts like the original:
-        // a selection is the trigger, a caret inside a word takes the whole
-        // word. Under `snipsidian` nothing is added.
-        if (this.manifest.id === TEXT_SNIPPETS_PLUGIN_ID) {
-            this.addCommand({
-                id: "text-snippets",
-                name: "Run snippet replacement",
-                icon: "zap",
-                editorCallback: (editor) => runExpandTrigger(editor, true),
-            });
-        }
 
         // B-243: the Tab key is the main way; this is for a keyboard-less
         // device (mobile toolbar) or a custom hotkey. No default hotkey.
@@ -188,10 +170,6 @@ export default class HotstringsPlugin extends Plugin {
             return;
         }
         const saved = loaded as Partial<SnipSidianSettings> | null;
-        const compat = this.manifest.id === TEXT_SNIPPETS_PLUGIN_ID;
-        // A file under the compat id that is neither shape would fall into the
-        // fresh-install branch and be overwritten: back it up first.
-        const unknown = compat && loaded !== null && loaded !== undefined && !saved?.snippets;
         if (saved?.snippets) {
             // Existing install: the stored map is the source of truth. Never
             // re-merge DEFAULT_SNIPPETS here — doing so resurrected deleted or
@@ -219,21 +197,6 @@ export default class HotstringsPlugin extends Plugin {
                     }
                 }
             }
-        } else if (compat) {
-            // B-255: fresh install of the compatibility build. Its users never
-            // had Snipsy's defaults, so nothing is seeded, and it behaves like
-            // Text Snippets did: Tab / command only, no expansion while typing.
-            const guard = unknown
-                ? await protectUnknownData({ adapter: this.app.vault.adapter, dir: this.pluginDir(), loaded })
-                : { save: true, unsavedOriginal: null };
-            const base = typeof saved === "object" && saved !== null && !Array.isArray(saved) ? saved : {};
-            this.settings = {
-                ...base,
-                snippets: {},
-                expansion: { onType: false, onTab: true, ...base.expansion },
-            };
-            this.unsavedOriginal = guard.unsavedOriginal;
-            if (guard.save) await this.saveSettings();
         } else {
             // First install (no data.json, or one without a snippets map):
             // seed the shipped defaults once and persist immediately, so a

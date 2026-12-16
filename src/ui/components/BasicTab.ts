@@ -340,7 +340,7 @@ export class BasicTab {
             }
             const base: string = adapter.getBasePath();
             const configDir: string = this.app.vault.configDir;
-            // The same build ships under two ids: never hard-code the folder.
+            // Never hard-code the folder: it follows the manifest.
             const dir = this.plugin.manifest.dir ?? `${configDir}/plugins/${this.plugin.manifest.id}`;
             path = `${base}/${dir}/data.json`;
             const electron = (

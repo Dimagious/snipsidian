@@ -36,40 +36,6 @@ export interface TextSnippetsMigrationOutcome {
 }
 
 /**
- * B-254: data.json that is neither Snipsy's nor Text Snippets' shape, found
- * under the compatibility id. The caller is about to treat the install as
- * fresh and save over it, so the file is backed up first (never overwriting
- * an existing backup). Same outcome contract as the migration: on a failed
- * backup `unsavedOriginal` is armed and `save` is `false`.
- */
-export async function protectUnknownData(deps: {
-    adapter: DataAdapter;
-    dir: string;
-    loaded: unknown;
-}): Promise<{ save: boolean; unsavedOriginal: string | null }> {
-    const { adapter, dir, loaded } = deps;
-    let raw: string;
-    try {
-        raw = await adapter.read(`${dir}/data.json`);
-    } catch {
-        raw = JSON.stringify(loaded) ?? String(loaded);
-    }
-    try {
-        const path = await backupOriginalData(adapter, dir, raw);
-        new Notice(`Snipsy found a settings file it does not recognise and saved a copy as ${path}.`, 15000);
-        return { save: true, unsavedOriginal: null };
-    } catch (err) {
-        const reason = sanitizeForNotice(err instanceof Error ? err.message : String(err));
-        new Notice(
-            `Snipsy could not back up an unrecognised settings file (${reason}). It was left untouched; settings are kept for this session only.`,
-            15000,
-        );
-        console.error("[snipsy] backup of unrecognised data failed", { dir, error: err });
-        return { save: false, unsavedOriginal: raw };
-    }
-}
-
-/**
  * B-254: first-run migration of a Text Snippets `data.json`.
  *
  * Order matters: convert first (pure, nothing written), then back up the

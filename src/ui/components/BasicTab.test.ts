@@ -618,7 +618,7 @@ describe("BasicTab — Set hotkey prefills the Hotkeys search box", () => {
         expect(setQuery).toHaveBeenCalledWith("Insert snippet…");
     });
 
-    // The same build ships under two ids; Obsidian's command id is `<manifest id>:<command>`.
+    // Obsidian's command id is `<manifest id>:<command>`; the row follows the id the plugin runs under.
     it("targets the command of the manifest id the plugin runs under", () => {
         const compat = makeMockPlugin({ pluginId: "text-snippets-obsidian" });
         const compatApp = compat.app as unknown as App;
@@ -729,7 +729,7 @@ describe("BasicTab — Reveal data file (B-047)", () => {
         }
     });
 
-    it("the data file path follows the manifest dir (the build also ships as text-snippets-obsidian)", () => {
+    it("the data file path follows the manifest dir (any manifest id)", () => {
         Platform.isDesktop = true;
         const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
         try {

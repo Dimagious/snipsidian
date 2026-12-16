@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- The code for a build under the Text Snippets plugin id (`text-snippets-obsidian`), prepared for an ID takeover that the Obsidian team declined. The "Run snippet replacement" command alias and the first-install defaults of that build (no snippets seeded, Tab on, typing off) go with it. The Text Snippets import on the Packages page and the conversion of a Text Snippets `data.json` stay, as does the Expand while typing and Expand on Tab choice in General.
+
 ### Changed
 
 - The dev kit is `obsidian-plugin-dev-kit` 0.7.0 (was 0.6.0), with the workflow pins moved by `opdk kit upgrade`. The release `main.js` is now wrapped at about 1000 characters per line (same code, about 0.1% larger), so this release's `main.js` differs from the last one in line breaks. `opdk build` now also loads `main.js` as a phone would and rejects a dynamic `import()` of a Node builtin; this plugin passes both.

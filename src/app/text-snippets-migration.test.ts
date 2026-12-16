@@ -12,7 +12,7 @@ vi.mock("obsidian", async () => {
     };
 });
 
-import { backupOriginalData, migrateTextSnippetsData, protectUnknownData } from "./text-snippets-migration";
+import { backupOriginalData, migrateTextSnippetsData } from "./text-snippets-migration";
 
 const DIR = ".obsidian/plugins/text-snippets-obsidian";
 
@@ -174,35 +174,6 @@ describe("app/text-snippets-migration: 501 records (the data-loss probe)", () =>
         expect(outcome.unsavedOriginal).toBeNull();
         expect(Object.keys(outcome.settings.snippets)).toHaveLength(501);
         expect(adapter.files.has(`${DIR}/text-snippets-backup.json`)).toBe(true);
-    });
-});
-
-describe("app/text-snippets-migration: protectUnknownData", () => {
-    const UNKNOWN = '{"something":"else"}';
-
-    it("backs the file up (never overwriting) and allows the save", async () => {
-        const { adapter, saved } = setup(UNKNOWN);
-        adapter.files.set(`${DIR}/text-snippets-backup.json`, "older");
-        const out = await protectUnknownData({ adapter: asAdapter(adapter), dir: DIR, loaded: saved });
-        expect(out).toEqual({ save: true, unsavedOriginal: null });
-        expect(adapter.files.get(`${DIR}/text-snippets-backup.json`)).toBe("older");
-        expect(adapter.files.get(`${DIR}/text-snippets-backup-2.json`)).toBe(UNKNOWN);
-        expect(notices[0]).toContain("text-snippets-backup-2.json");
-    });
-
-    it("a failed backup arms the guard and refuses the save", async () => {
-        const { adapter, saved } = setup(UNKNOWN);
-        adapter.failWrite = true;
-        const out = await protectUnknownData({ adapter: asAdapter(adapter), dir: DIR, loaded: saved });
-        expect(out).toEqual({ save: false, unsavedOriginal: UNKNOWN });
-        expect(notices[0]).toContain("left untouched");
-    });
-
-    it("an unreadable file backs up the parsed value", async () => {
-        const { adapter } = setup(UNKNOWN);
-        adapter.failRead = true;
-        await protectUnknownData({ adapter: asAdapter(adapter), dir: DIR, loaded: [1, 2] });
-        expect(adapter.files.get(`${DIR}/text-snippets-backup.json`)).toBe("[1,2]");
     });
 });
 

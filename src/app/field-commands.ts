@@ -23,7 +23,7 @@ export function jumpToNextField(editor: Editor): boolean {
  * field of an open session (one hotkey for both). Neither applies: nothing
  * happens and nothing is shown.
  *
- * B-255 `manual` (the Tab key, the Text Snippets alias command): also takes a
+ * B-255 `manual` (the Tab key): also takes a
  * selection that is a trigger and a caret inside a word. Returns what was
  * expanded (for the Tab path's highlight mark), `undefined` when nothing was.
  */

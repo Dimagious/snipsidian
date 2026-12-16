@@ -80,7 +80,7 @@ export function makeMockPlugin(opts: {
     settings?: Partial<SnipSidianSettings>;
     pluginVersion?: string;
     activeEditor?: MockEditor | null;
-    /** The manifest id the plugin ships under (the same build has two). */
+    /** The manifest id the plugin runs under (default `snipsidian`). */
     pluginId?: string;
     /** What the runtime guard reports (rules switched off for the session), for the Patterns page. */
     switchedOff?: Array<{ id: string; reason: string }>;

@@ -183,6 +183,12 @@ describe("app/plugin", () => {
         });
     });
 
+    it("no command ships a default hotkey", async () => {
+        const plugin = makePlugin(makeApp());
+        await plugin.onload();
+        expect(commands().filter((c) => c.hotkeys !== undefined)).toEqual([]);
+    });
+
     describe("expand-trigger command (B-244)", () => {
         async function getCommand(): Promise<{ plugin: InstanceType<typeof PluginClass>; cmd: Command }> {
             const plugin = makePlugin(makeApp());
@@ -214,6 +220,14 @@ describe("app/plugin", () => {
             expect(getPrefix?.()).toBeUndefined();
             plugin.settings.expansion = { requirePrefix: true, prefixChar: ";" };
             expect(getPrefix?.()).toBe(";");
+        });
+
+        it("runs in non-manual mode: the call never sets manual: true", async () => {
+            expandTrigger.mockResolvedValue(undefined);
+            const { cmd } = await getCommand();
+            run(cmd);
+            const args = nth(expandTrigger.mock.calls, 0);
+            expect(args[5]?.manual).not.toBe(true);
         });
 
         it("logs a failing expansion instead of leaving an unhandled rejection", async () => {
@@ -695,13 +709,13 @@ describe("app/plugin", () => {
         expect(plugin.settings.ui?.groupOpen).toEqual({ g: true });
     });
 
-    describe("Text Snippets compatibility (B-254, B-255, B-256)", () => {
-        const COMPAT_DIR = ".obsidian/plugins/text-snippets-obsidian";
-        const COMPAT_MANIFEST: PluginManifest = { ...MANIFEST, id: "text-snippets-obsidian", dir: COMPAT_DIR };
+    describe("Text Snippets data.json migration (B-254) and expansion mode (B-255)", () => {
+        const SNIP_DIR = ".obsidian/plugins/snipsidian";
+        const SNIP_MANIFEST: PluginManifest = { ...MANIFEST, dir: SNIP_DIR };
         const ORIGINAL = '{"snippets":["brb : be right back"],"snippets_file":"brb : be right back","useTab":true,"useSpace":false}';
 
         class FakeAdapter {
-            files = new Map<string, string>([[`${COMPAT_DIR}/data.json`, ORIGINAL]]);
+            files = new Map<string, string>([[`${SNIP_DIR}/data.json`, ORIGINAL]]);
             failWrite = false;
             exists = (path: string): Promise<boolean> => Promise.resolve(this.files.has(path));
             read = (path: string): Promise<string> => Promise.resolve(this.files.get(path) ?? "");
@@ -712,7 +726,7 @@ describe("app/plugin", () => {
             };
         }
 
-        function compatPlugin(
+        function snipsyPlugin(
             manifest: PluginManifest,
             adapter = new FakeAdapter(),
         ): { plugin: InstanceType<typeof PluginClass>; adapter: FakeAdapter } {
@@ -729,7 +743,7 @@ describe("app/plugin", () => {
         // Snipsy map ({ "0": "brb : be right back" }) and saved back, so the
         // snippets were lost and the user's file overwritten.
         it("a Text Snippets data.json is converted, not read as a map", async () => {
-            const { plugin } = compatPlugin(COMPAT_MANIFEST);
+            const { plugin } = snipsyPlugin(SNIP_MANIFEST);
             const saveData = load(plugin, JSON.parse(ORIGINAL));
             await plugin.loadSettings();
             expect(plugin.settings.snippets).toEqual({ "text-snippets/brb": "be right back" });
@@ -739,11 +753,11 @@ describe("app/plugin", () => {
         });
 
         it("backs the original up BEFORE the first save and seeds no Snipsy defaults", async () => {
-            const { plugin, adapter } = compatPlugin(COMPAT_MANIFEST);
+            const { plugin, adapter } = snipsyPlugin(SNIP_MANIFEST);
             const saveData = load(plugin, JSON.parse(ORIGINAL));
             saveData.mockImplementation(() => {
                 // At save time the backup must already hold the original file.
-                expect(adapter.files.get(`${COMPAT_DIR}/text-snippets-backup.json`)).toBe(ORIGINAL);
+                expect(adapter.files.get(`${SNIP_DIR}/text-snippets-backup.json`)).toBe(ORIGINAL);
                 return Promise.resolve();
             });
             await plugin.loadSettings();
@@ -752,33 +766,22 @@ describe("app/plugin", () => {
             expect(noticeMessages[0]).toContain("text-snippets-backup.json");
         });
 
-        it("detects the shape under the snipsidian id too (protects any install)", async () => {
-            const adapter = new FakeAdapter();
-            const file = '{"snippets_file":"a : b"}';
-            adapter.files.set(".obsidian/plugins/snipsidian/data.json", file);
-            const { plugin } = compatPlugin({ ...MANIFEST, dir: ".obsidian/plugins/snipsidian" }, adapter);
-            const saveData = load(plugin, JSON.parse(file));
-            await plugin.loadSettings();
-            expect(plugin.settings.snippets).toEqual({ "text-snippets/a": "b" });
-            expect(saveData).toHaveBeenCalledTimes(1);
-        });
-
         it("backup failure: nothing is saved and the original stays untouched", async () => {
             const adapter = new FakeAdapter();
             adapter.failWrite = true;
-            const { plugin } = compatPlugin(COMPAT_MANIFEST, adapter);
+            const { plugin } = snipsyPlugin(SNIP_MANIFEST, adapter);
             const saveData = load(plugin, JSON.parse(ORIGINAL));
             await plugin.loadSettings();
             expect(saveData).not.toHaveBeenCalled();
             expect(plugin.settings.snippets).toEqual({ "text-snippets/brb": "be right back" });
-            expect(adapter.files.get(`${COMPAT_DIR}/data.json`)).toBe(ORIGINAL);
+            expect(adapter.files.get(`${SNIP_DIR}/data.json`)).toBe(ORIGINAL);
             expect(noticeMessages[0]).toContain("left untouched");
         });
 
         it("a later save retries the backup first and refuses while it still fails", async () => {
             const adapter = new FakeAdapter();
             adapter.failWrite = true;
-            const { plugin } = compatPlugin(COMPAT_MANIFEST, adapter);
+            const { plugin } = snipsyPlugin(SNIP_MANIFEST, adapter);
             const saveData = load(plugin, JSON.parse(ORIGINAL));
             await plugin.loadSettings();
 
@@ -787,7 +790,7 @@ describe("app/plugin", () => {
 
             adapter.failWrite = false;
             await plugin.saveSettings();
-            expect(adapter.files.get(`${COMPAT_DIR}/text-snippets-backup.json`)).toBe(ORIGINAL);
+            expect(adapter.files.get(`${SNIP_DIR}/text-snippets-backup.json`)).toBe(ORIGINAL);
             expect(saveData).toHaveBeenCalledTimes(1);
 
             // Backed up once: the next save is a plain save.
@@ -798,17 +801,17 @@ describe("app/plugin", () => {
         // Regression (data loss): a failed conversion returned no guard, so the
         // next save of ANY setting overwrote the original with `{snippets:{}}`.
         it("an unconvertible file is not touched at load; the first later save backs it up BEFORE writing", async () => {
-            const { plugin, adapter } = compatPlugin(COMPAT_MANIFEST);
+            const { plugin, adapter } = snipsyPlugin(SNIP_MANIFEST);
             const original = '{"snippets":[1,2]}';
-            adapter.files.set(`${COMPAT_DIR}/data.json`, original);
+            adapter.files.set(`${SNIP_DIR}/data.json`, original);
             const saveData = load(plugin, { snippets: [1, 2] });
             await plugin.loadSettings();
             expect(saveData).not.toHaveBeenCalled();
-            expect(adapter.files.has(`${COMPAT_DIR}/text-snippets-backup.json`)).toBe(false);
+            expect(adapter.files.has(`${SNIP_DIR}/text-snippets-backup.json`)).toBe(false);
             expect(plugin.settings.snippets).toEqual({});
 
             saveData.mockImplementation(() => {
-                expect(adapter.files.get(`${COMPAT_DIR}/text-snippets-backup.json`)).toBe(original);
+                expect(adapter.files.get(`${SNIP_DIR}/text-snippets-backup.json`)).toBe(original);
                 return Promise.resolve();
             });
             await plugin.saveSettings();
@@ -818,19 +821,19 @@ describe("app/plugin", () => {
         it("a library of 501 records is migrated whole and its original backed up", async () => {
             const file = Array.from({ length: 501 }, (_, i) => `t${i} : v`).join("\n");
             const raw = JSON.stringify({ snippets_file: file });
-            const { plugin, adapter } = compatPlugin(COMPAT_MANIFEST);
-            adapter.files.set(`${COMPAT_DIR}/data.json`, raw);
+            const { plugin, adapter } = snipsyPlugin(SNIP_MANIFEST);
+            adapter.files.set(`${SNIP_DIR}/data.json`, raw);
             const saveData = load(plugin, JSON.parse(raw));
             await plugin.loadSettings();
             expect(Object.keys(plugin.settings.snippets)).toHaveLength(501);
-            expect(adapter.files.get(`${COMPAT_DIR}/text-snippets-backup.json`)).toBe(raw);
+            expect(adapter.files.get(`${SNIP_DIR}/text-snippets-backup.json`)).toBe(raw);
             expect(saveData).toHaveBeenCalledTimes(1);
         });
 
         it("while the backup keeps failing, ONE session Notice explains why nothing is saved, and every save still rejects", async () => {
             const adapter = new FakeAdapter();
             adapter.failWrite = true;
-            const { plugin } = compatPlugin(COMPAT_MANIFEST, adapter);
+            const { plugin } = snipsyPlugin(SNIP_MANIFEST, adapter);
             load(plugin, JSON.parse(ORIGINAL));
             await plugin.loadSettings();
             noticeMessages.length = 0;
@@ -844,84 +847,14 @@ describe("app/plugin", () => {
 
         // Regression: a Snipsy map with a stray `snippets_file` was taken for Text
         // Snippets data and the whole library was moved into the backup.
-        it.each([
-            ["the compat id", COMPAT_MANIFEST, COMPAT_DIR],
-            ["the snipsidian id", { ...MANIFEST, dir: ".obsidian/plugins/snipsidian" }, ".obsidian/plugins/snipsidian"],
-        ])("a Snipsy library with a stray snippets_file stays a Snipsy library under %s", async (_label, manifest, dir) => {
+        it("a Snipsy library with a stray snippets_file stays a Snipsy library", async () => {
             const adapter = new FakeAdapter();
-            const { plugin } = compatPlugin(manifest, adapter);
+            const { plugin } = snipsyPlugin(SNIP_MANIFEST, adapter);
             const saveData = load(plugin, { snippets: { todo: "- [ ]" }, snippets_file: "" });
             await plugin.loadSettings();
             expect(plugin.settings.snippets).toEqual({ todo: "- [ ]" });
             expect(saveData).not.toHaveBeenCalled();
-            expect(adapter.files.has(`${dir}/text-snippets-backup.json`)).toBe(false);
-        });
-
-        // Regression: an unrecognised non-null file fell into the fresh-install
-        // branch and was overwritten without a copy.
-        it("an unrecognised data.json under the compat id is backed up before the first save", async () => {
-            const { plugin, adapter } = compatPlugin(COMPAT_MANIFEST);
-            const original = '{"foo":"bar"}';
-            adapter.files.set(`${COMPAT_DIR}/data.json`, original);
-            const saveData = load(plugin, { foo: "bar" });
-            saveData.mockImplementation(() => {
-                expect(adapter.files.get(`${COMPAT_DIR}/text-snippets-backup.json`)).toBe(original);
-                return Promise.resolve();
-            });
-            await plugin.loadSettings();
-            expect(saveData).toHaveBeenCalledTimes(1);
-            expect(plugin.settings.snippets).toEqual({});
-        });
-
-        it("an unrecognised file whose backup fails is not saved over; a later save retries the backup", async () => {
-            const adapter = new FakeAdapter();
-            adapter.failWrite = true;
-            adapter.files.set(`${COMPAT_DIR}/data.json`, '{"foo":"bar"}');
-            const { plugin } = compatPlugin(COMPAT_MANIFEST, adapter);
-            const saveData = load(plugin, { foo: "bar" });
-            await plugin.loadSettings();
-            expect(saveData).not.toHaveBeenCalled();
-            await expect(plugin.saveSettings()).rejects.toThrow("disk full");
-        });
-
-        it("under snipsidian an unrecognised file is not backed up (compat-only behaviour)", async () => {
-            const adapter = new FakeAdapter();
-            const plugin = new PluginClass(makeApp({ vault: { adapter, configDir: ".obsidian" } }), MANIFEST);
-            load(plugin, { foo: "bar" });
-            await plugin.loadSettings();
-            expect([...adapter.files.keys()].some((k) => k.includes("backup"))).toBe(false);
-        });
-
-        it("a null data.json under the compat id needs no backup", async () => {
-            const { plugin, adapter } = compatPlugin(COMPAT_MANIFEST);
-            load(plugin, null);
-            await plugin.loadSettings();
-            expect([...adapter.files.keys()].some((k) => k.includes("backup"))).toBe(false);
-        });
-
-        it("a fresh install of the compat build seeds nothing and turns on manual mode", async () => {
-            const { plugin } = compatPlugin(COMPAT_MANIFEST);
-            const saveData = load(plugin, null);
-            await plugin.loadSettings();
-            expect(plugin.settings.snippets).toEqual({});
-            expect(plugin.settings.expansion).toEqual({ onType: false, onTab: true });
-            expect(saveData).toHaveBeenCalledWith(plugin.settings);
-        });
-
-        it("a fresh compat install keeps expansion values that data.json already carried", async () => {
-            const { plugin } = compatPlugin(COMPAT_MANIFEST);
-            load(plugin, { expansion: { onType: true } });
-            await plugin.loadSettings();
-            expect(plugin.settings.expansion).toEqual({ onType: true, onTab: true });
-        });
-
-        it("a Snipsy data.json under the compat id is left exactly as saved", async () => {
-            const { plugin } = compatPlugin(COMPAT_MANIFEST);
-            const saveData = load(plugin, { snippets: { todo: "- [ ]" } });
-            await plugin.loadSettings();
-            // Only B-217's in-memory marker is added; the file is not rewritten.
-            expect(plugin.settings).toEqual({ snippets: { todo: "- [ ]" }, defaultsUpgraded: ["table@1.11.0"] });
-            expect(saveData).not.toHaveBeenCalled();
+            expect(adapter.files.has(`${SNIP_DIR}/text-snippets-backup.json`)).toBe(false);
         });
 
         it("a fresh install under snipsidian is unchanged: defaults seeded, typing on, Tab off", async () => {
@@ -943,52 +876,8 @@ describe("app/plugin", () => {
             expect(getOnTab?.()).toBe(true);
         });
 
-        it("registers the text-snippets command only in the compat build, with NO default hotkey", async () => {
-            const { plugin } = compatPlugin(COMPAT_MANIFEST);
-            load(plugin, { snippets: {} });
-            await plugin.onload();
-            const cmd = commandById("text-snippets");
-            expect(cmd.name).toBe("Run snippet replacement");
-            expect(cmd.hotkeys).toBeUndefined();
-            expect(cmd.icon).toBe("zap");
-            expect(commands().filter((c) => c.hotkeys !== undefined)).toEqual([]);
-        });
-
-        it("the alias expands in manual mode (selection, mid-word); expand-trigger keeps its old rules", async () => {
-            expandTrigger.mockResolvedValue(undefined);
-            const { plugin } = compatPlugin(COMPAT_MANIFEST);
-            load(plugin, { snippets: { brb: "be right back" } });
-            await plugin.onload();
-            const editor = asEditor(makeMockEditor());
-            const ctx: MarkdownFileInfo = { app: makeApp(), file: null, hoverPopover: null };
-            commandById("text-snippets").editorCallback?.(editor, ctx);
-            expect(expandTrigger).toHaveBeenCalledTimes(1);
-            expect(nth(expandTrigger.mock.calls, 0)[1]).toBe(editor);
-            expect(nth(expandTrigger.mock.calls, 0)[5]).toEqual({ manual: true });
-
-            commandById("expand-trigger").editorCallback?.(editor, ctx);
-            expect(nth(expandTrigger.mock.calls, 1)[5]).toEqual({ manual: false });
-        });
-
-        it("the alias and expand-trigger both get the live pattern rules (ADR-0008 with B-255)", async () => {
-            expandTrigger.mockResolvedValue(undefined);
-            const { plugin } = compatPlugin(COMPAT_MANIFEST);
-            load(plugin, {
-                snippets: { brb: "be right back" },
-                patterns: [{ id: "p", source: "/a$/", replacement: "x", enabled: true, mode: "separator" }],
-            });
-            await plugin.onload();
-            const editor = asEditor(makeMockEditor());
-            const ctx: MarkdownFileInfo = { app: makeApp(), file: null, hoverPopover: null };
-            commandById("text-snippets").editorCallback?.(editor, ctx);
-            commandById("expand-trigger").editorCallback?.(editor, ctx);
-            for (const call of [0, 1]) {
-                expect(nth(expandTrigger.mock.calls, call)[4]?.().rules.map((r) => r.id)).toEqual(["p"]);
-            }
-        });
-
         it("the patterns reach the extension next to the onType / onTab getters", async () => {
-            const { plugin } = compatPlugin(COMPAT_MANIFEST);
+            const { plugin } = snipsyPlugin(SNIP_MANIFEST);
             load(plugin, {
                 snippets: {},
                 patterns: [{ id: "p", source: "/a$/", replacement: "x", enabled: true, mode: "separator" }],
@@ -1000,18 +889,8 @@ describe("app/plugin", () => {
             expect(getOnTab?.()).toBe(false);
         });
 
-        it("a fresh compat install keeps the pattern rules data.json already carried", async () => {
-            const { plugin } = compatPlugin(COMPAT_MANIFEST);
-            const rule = { id: "p", source: "/a$/", replacement: "x", enabled: true, mode: "separator" as const };
-            const saveData = load(plugin, { patterns: [rule] });
-            await plugin.loadSettings();
-            expect(plugin.settings.patterns).toEqual([rule]);
-            expect(plugin.settings.snippets).toEqual({});
-            expect(saveData).toHaveBeenCalledWith(expect.objectContaining({ patterns: [rule] }));
-        });
-
         it("reloading settings drops the compiled rules, so the next read compiles the loaded ones", async () => {
-            const { plugin } = compatPlugin(COMPAT_MANIFEST);
+            const { plugin } = snipsyPlugin(SNIP_MANIFEST);
             const rule = (id: string) => ({ id, source: "/a$/", replacement: "x", enabled: true, mode: "separator" as const });
             const data = load(plugin, { snippets: { a: "b" }, patterns: [rule("old")] });
             await plugin.onload();
@@ -1027,7 +906,7 @@ describe("app/plugin", () => {
         // ones must not go on running.
         it("a save the backup guard refuses still drops the compiled rules that no longer match the settings", async () => {
             const adapter = new FakeAdapter();
-            const { plugin } = compatPlugin(COMPAT_MANIFEST, adapter);
+            const { plugin } = snipsyPlugin(SNIP_MANIFEST, adapter);
             const rule = (id: string) => ({ id, source: "/a$/", replacement: "x", enabled: true, mode: "separator" as const });
             load(plugin, { snippets: { a: "b" }, patterns: [rule("old")] });
             await plugin.onload();
@@ -1042,11 +921,5 @@ describe("app/plugin", () => {
             expect(getPatterns?.().rules.map((r) => r.id)).toEqual(["new"]);
         });
 
-        it("under snipsidian there is no text-snippets command and no default hotkeys", async () => {
-            const plugin = makePlugin(makeApp());
-            await plugin.onload();
-            expect(commands().some((c) => c.id === "text-snippets")).toBe(false);
-            expect(commands().filter((c) => c.hotkeys !== undefined)).toEqual([]);
-        });
     });
 });

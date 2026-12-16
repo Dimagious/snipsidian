@@ -254,12 +254,11 @@ one, so `<<` into ≪ and then `≪<` into ⋘ both work.
 ### Tab and Expand trigger at cursor
 
 **Expand trigger at cursor** and, with **Expand on Tab** on, the Tab key try a literal trigger
-first and then the rules that fire After a separator. So does **Run snippet replacement**, the
-command alias of the Text Snippets build. Instant rules do not run there, and with **Expand while
-typing** off they stop running as you type as well, so a rule list meant for Tab should be set to
-After a separator.
+first and then the rules that fire After a separator. Instant rules do not run there, and with
+**Expand while typing** off they stop running as you type as well, so a rule list meant for Tab
+should be set to After a separator.
 
-With Tab or Run snippet replacement and the caret inside a word, the rule reads the line up to the end of the word, and counts only
+With Tab and the caret inside a word, the rule reads the line up to the end of the word, and counts only
 when its match starts at or before the caret. A match that lies wholly after the caret is left
 alone, the rules below it are not tried either (the first matching rule owns the word), and Tab
 passes through.
