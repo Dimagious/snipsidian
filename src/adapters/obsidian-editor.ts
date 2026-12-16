@@ -416,7 +416,7 @@ async function expandAndApply(
  * has disabled groups removed). A selection, the start of a line and a
  * missing trigger all return `undefined`: the command stays silent.
  *
- * B-255 `manual`: the Tab key and the Text Snippets alias command. Like the
+ * B-255 `manual`: the Tab key. Like the
  * original plugin, a selection that is exactly a trigger is replaced, and a
  * caret inside a word takes the whole word around it (see
  * {@link cursorExpansionInput}). Every guard above still applies.

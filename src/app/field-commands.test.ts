@@ -174,7 +174,7 @@ describe("field-commands: expandTriggerAtCursor with patterns (ADR-0008)", () =>
         expect(mock.getLine(0)).toBe("a cat");
     });
 
-    it("manual mode (Tab, alias) tries the rules too, and still jumps to the next field when nothing matches", async () => {
+    it("manual mode (Tab) tries the rules too, and still jumps to the next field when nothing matches", async () => {
         const hit = editorWith("take 3/4", 8);
         const result = await expandTriggerAtCursor(app, asEditor(hit), () => ({}), noPrefix, () => set, { manual: true });
         expect(hit.getLine(0)).toBe("take 3\u20444");
