@@ -30,26 +30,6 @@ export async function commitSnippets(
 }
 
 /**
- * B-168: the Text Snippets import writes the snippets and the in-code switch of their group with ONE save; a rejected
- * save puts both back (the switch only while it is still the list this call set). Same contract as `commitSnippets`.
- */
-export async function commitSnippetsAndCodeGroups(
-    settings: Pick<SnipSidianSettings, "snippets" | "codeGroups">,
-    nextSnippets: Record<string, string>,
-    nextCodeGroups: string[],
-    save: () => Promise<void>,
-): Promise<void> {
-    const previous = settings.codeGroups;
-    settings.codeGroups = nextCodeGroups;
-    try {
-        await commitSnippets(settings, nextSnippets, save);
-    } catch (err) {
-        if (settings.codeGroups === nextCodeGroups) settings.codeGroups = previous;
-        throw err;
-    }
-}
-
-/**
  * ADR-0008: the Espanso import writes snippets and pattern rules together. Both lists are replaced, ONE save
  * persists them, and a rejected save puts both back (each only while it is still the list this call set), so the
  * import is never half on disk or half live in memory.
