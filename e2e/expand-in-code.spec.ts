@@ -62,7 +62,7 @@ test.describe("[B-168] a group that expands in code and math", () => {
     test("the code button on the group header stores the choice", async ({ win, obsidian }) => {
         await obsidian.openSettings(PLUGIN_ID);
         await ui.openSnippetsPage(win);
-        const button = win.getByRole("button", { name: "Expand group Latex in code and math" });
+        const button = win.getByRole("button", { name: "Snippets of Latex in code and math" });
         await win.locator(".group-header", { hasText: "Latex" }).hover();
         await button.click();
         await expect.poll(() => readCodeGroups(obsidian)).toEqual(["latex"]);

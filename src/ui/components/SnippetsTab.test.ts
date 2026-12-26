@@ -850,7 +850,7 @@ describe("SnippetsTab — per-group enable/disable (B-138)", () => {
 
     it("[B-168] the code button switches the group on and off, saves, and shows the state", async () => {
         mountWithCode(undefined);
-        expect(codeButton("Work")?.getAttribute("aria-label")).toBe("Expand group Work in code and math");
+        expect(codeButton("Work")?.getAttribute("aria-label")).toBe("Snippets of Work in code and math");
         expect(codeButton("Work")?.getAttribute("aria-pressed")).toBe("false");
         expect(groupHeaderFor("Work").querySelector(".group-code-flair")).toBeNull();
 
@@ -865,6 +865,19 @@ describe("SnippetsTab — per-group enable/disable (B-138)", () => {
         await flush();
         expect(plugin.settings.codeGroups).toEqual([]);
         expect(codeButton("Work")?.getAttribute("aria-pressed")).toBe("false");
+    });
+
+    it("[B-168] only the collapse toggle of a group header is named \"Expand group ...\"", () => {
+        mountWithCode(undefined);
+        const header = groupHeaderFor("Work");
+        const collapse = header.querySelector<HTMLElement>("[aria-label^='Expand group Work'], [aria-label^='Collapse group Work']");
+        const code = codeButton("Work");
+        expect(collapse?.getAttribute("aria-label")).toBe("Expand group Work");
+        expect(code?.getAttribute("aria-label")).not.toBe(collapse?.getAttribute("aria-label"));
+        const matching = Array.from(header.querySelectorAll<HTMLElement>("button, [role='button']")).filter((b) =>
+            (b.getAttribute("aria-label") ?? "").includes("Expand group Work"),
+        );
+        expect(matching).toEqual([collapse]);
     });
 
     it("[B-168] Ungrouped has no code button", () => {
