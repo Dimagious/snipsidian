@@ -35,6 +35,16 @@ describe("core/text-snippets-migration (B-254)", () => {
         expect(result.skipped.map((s) => s.trigger)).toEqual(["no separator here", "bad trigger"]);
     });
 
+    it("keeps symbol and emoji triggers, a lone # is reported", () => {
+        const result = plan({ snippets_file: "@me : Dmitriy\n50% : half\n\u2764\uFE0F : love\n# : x" });
+        expect(result.settings.snippets).toEqual({
+            "text-snippets/@me": "Dmitriy",
+            "text-snippets/50%": "half",
+            "text-snippets/\u2764\uFE0F": "love",
+        });
+        expect(result.skipped.map((s) => s.trigger)).toEqual(["#"]);
+    });
+
     it("falls back to the snippets cache when snippets_file is absent", () => {
         const result = plan({ snippets: ["a : b"] });
         expect(result.settings.snippets).toEqual({ "text-snippets/a": "b" });

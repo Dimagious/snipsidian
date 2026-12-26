@@ -518,7 +518,6 @@ describe("textSnippetsDataToSnippets: Unicode triggers", () => {
         expect(keep("٣x")).toBe(true); // Arabic-Indic digit
         expect(keep("прив=б")).toBe(true);
         expect(keep("привет_1")).toBe(true);
-        expect(keep("→x")).toBe(false); // arrow is a symbol
     });
 
     it("turns an NFD trigger into the NFC one the editor types", () => {
@@ -533,8 +532,31 @@ describe("textSnippetsDataToSnippets: Unicode triggers", () => {
         expect(r.skipped).toEqual([{ trigger: "caf\u00e9", reason: "duplicate trigger, later one kept" }]);
     });
 
+    it("keeps @, #, %, emoji and other symbols exactly as written", () => {
+        const triggers = [
+            "@me", "#t", "50%", "\u{1F600}", "x\u{1F600}", "\u2764\uFE0F", "\u{1F1F7}\u{1F1F8}", "1\uFE0F\u20E3",
+            "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}", "€", "→x", "№",
+        ];
+        const r = textSnippetsDataToSnippets(data(triggers.map((t, i) => `${t} : r${i}`).join("\n")));
+        expect(r.skipped).toEqual([]);
+        expect(r.snippets).toEqual(Object.fromEntries(triggers.map((t, i) => [t, `r${i}`])));
+    });
+
+    it.each(["#", "##", "######", "%%"])("skips the block marker %s and says what it would rewrite", (trigger) => {
+        const r = textSnippetsDataToSnippets(data(`${trigger} : x\nok : y`));
+        expect(r.snippets).toEqual({ ok: "y" });
+        expect(r.skipped).toEqual([
+            { trigger, reason: expect.stringContaining("Markdown headings and Obsidian comments") as string },
+        ]);
+    });
+
+    it.each(["my name", "a/b", "price$", "t."])("still skips %s (spaces, separators, / and $)", (trigger) => {
+        const r = textSnippetsDataToSnippets(data(`${trigger} : x`));
+        expect(r.snippets).toEqual({});
+        expect(r.skipped.map((s) => s.trigger)).toEqual([trigger]);
+    });
+
     it.each([
-        ["emoji", "x\u{1F600}"],
         ["zero-width joiner", "a\u200Db"],
         ["zero-width space", "a\u200Bb"],
         ["right-to-left override", "a\u202Eb"],
@@ -586,8 +608,8 @@ describe("textSnippetsDataToSnippets: Unicode triggers", () => {
         expect(zwsp.skipped[0]?.reason).toBe("trigger contains an invisible character (U+200B)");
     });
 
-    it("names what is allowed when a trigger has a symbol or emoji", () => {
-        const r = textSnippetsDataToSnippets(data("x\u{1F600} : smile"));
+    it("names what is allowed when a trigger has a character it cannot take", () => {
+        const r = textSnippetsDataToSnippets(data("`x : smile"));
         expect(r.skipped[0]?.reason).toContain("letters of any language");
     });
 

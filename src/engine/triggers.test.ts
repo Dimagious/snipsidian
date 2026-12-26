@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+    BLOCK_MARKER_TRIGGER_RE,
     findInvisibleTriggerChar,
     isBadTrigger,
     matchesTriggerCharset,
@@ -93,7 +94,7 @@ describe("triggers.TRIGGER_CHARSET_RE", () => {
 });
 
 describe("triggers.matchesTriggerCharset", () => {
-    it("defaults to the ASCII allowlist (allowUnicodeLetters is off)", () => {
+    it("defaults to the ASCII allowlist (allowUnicode is off)", () => {
         expect(matchesTriggerCharset("abc")).toBe(true);
         expect(matchesTriggerCharset("прив")).toBe(false);
         expect(matchesTriggerCharset("café")).toBe(false);
@@ -106,12 +107,77 @@ describe("triggers.matchesTriggerCharset", () => {
         expect(matchesTriggerCharset("a\u0903", true)).toBe(true); // spacing mark
     });
 
+    it("accepts symbols and punctuation of any script when opted in", () => {
+        for (const ok of ["@me", "#t", "50%", "@", "%", "€", "№1", "→x", "«", "…", "x_@#%", "™"]) {
+            expect(matchesTriggerCharset(ok, true), ok).toBe(true);
+            expect(matchesTriggerCharset(ok), ok).toBe(false);
+        }
+    });
+
+    it("still rejects separators, / \\ $, a backtick and whitespace when opted in", () => {
+        for (const bad of ["", "a b", "a\u00A0b", "a/b", "a\\b", "price$", "t.", "a,b", "(", "a'b", "`x", "@me\n", "\uD83D"]) {
+            expect(matchesTriggerCharset(bad, true), JSON.stringify(bad)).toBe(false);
+        }
+    });
+
+    it.each([
+        ["a plain emoji", "\u{1F600}"],
+        ["an emoji next to letters", "x\u{1F600}y"],
+        ["a heart with its variation selector", "\u2764\uFE0F"],
+        ["a heart without it", "\u2764"],
+        ["a text-style symbol", "\u263A\uFE0E"],
+        ["a skin tone", "\u{1F44B}\u{1F3FD}"],
+        ["a family (joiners)", "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}"],
+        ["a heart on fire", "\u2764\uFE0F\u200D\u{1F525}"],
+        ["a detective (selector, joiner, selector)", "\u{1F575}\uFE0F\u200D\u2642\uFE0F"],
+        ["a couple with skin tones", "\u{1F469}\u{1F3FD}\u200D\u2764\uFE0F\u200D\u{1F468}\u{1F3FB}"],
+        ["the rainbow flag", "\u{1F3F3}\uFE0F\u200D\u{1F308}"],
+        ["a country flag", "\u{1F1F7}\u{1F1F8}"],
+        ["the flag of Scotland (tag characters)", "\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}"],
+        ["a keycap", "1\uFE0F\u20E3"],
+        ["two emoji in a row", "\u2764\uFE0F\u{1F600}"],
+    ])("accepts %s when opted in, and names no invisible character", (_name, t) => {
+        expect(matchesTriggerCharset(t, true)).toBe(true);
+        expect(findInvisibleTriggerChar(t)).toBeNull();
+        expect(matchesTriggerCharset(t)).toBe(false);
+    });
+
+    it.each([
+        ["a joiner after an emoji, joining nothing", "\u{1F600}\u200D", "U+200D"],
+        ["a joiner between an emoji and a letter", "\u{1F600}\u200Da", "U+200D"],
+        ["a joiner between letters next to an emoji", "a\u200Db\u{1F600}", "U+200D"],
+        ["two selectors on one emoji", "\u2764\uFE0F\uFE0F", "U+FE0F"],
+        ["a selector on a digit that is no keycap", "1\uFE0F", "U+FE0F"],
+        ["tag characters that spell no known flag", "\u{1F3F4}\u{E0061}\u{E007F}", "U+E0061"],
+        ["tag characters on another emoji", "\u{1F600}\u{E0067}\u{E007F}", "U+E0067"],
+        ["the empty Braille pattern", "a\u2800", "U+2800"],
+        ["the object replacement character", "a\uFFFC", "U+FFFC"],
+        ["the musical null notehead", "a\u{1D159}", "U+1D159"],
+    ])("rejects %s when opted in, and names it", (_name, t, code) => {
+        expect(matchesTriggerCharset(t, true)).toBe(false);
+        expect(findInvisibleTriggerChar(t)).toBe(code);
+    });
+
     it.each([
         "\u115F", "\u1160", "\u3164", "\uFFA0", "\u17B4", "\u17B5", "\u{16FE4}",
         "\u0301", "\u0301a", "a\u20DD", "a\u034F", "a\uFE0F", "a\u180B", "a\u{E0100}",
         "a\u180F", "a\u{E01EF}", "a\u{1107F}", "a\u{1BC9D}", "a\u{13440}",
     ])("rejects invisible or mark-led %j when opted in", (t) => {
         expect(matchesTriggerCharset(t, true)).toBe(false);
+    });
+});
+
+describe("triggers.BLOCK_MARKER_TRIGGER_RE", () => {
+    it("matches heading marks and the comment mark, nothing longer or mixed", () => {
+        for (const bad of ["#", "##", "######", "%%"]) expect(BLOCK_MARKER_TRIGGER_RE.test(bad), bad).toBe(true);
+        for (const ok of ["#t", "#1", "#######", "%", "%%x", "50%", "@"]) {
+            expect(BLOCK_MARKER_TRIGGER_RE.test(ok), ok).toBe(false);
+        }
+    });
+
+    it("is not part of isBadTrigger: a hand-added `##` keeps working and stays editable", () => {
+        expect(isBadTrigger("##")).toBe(false);
+        expect(isBadTrigger("%%")).toBe(false);
     });
 });
 
