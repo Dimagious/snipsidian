@@ -14,6 +14,8 @@ import {
     SINGLE_STRUCTURAL_TRIGGER_MESSAGE,
     SINGLE_STRUCTURAL_TRIGGER_RE,
     isBadTrigger,
+    RESERVED_TRIGGER,
+    RESERVED_TRIGGER_MESSAGE,
     normalizeTrigger,
 } from "../engine/triggers";
 import { splitKey } from "../store/keys";
@@ -69,6 +71,7 @@ export function importKeyRejection(key: string, value: string): string | null {
         return `trigger is longer than ${INSTALL_MAX_TRIGGER_LEN} characters`;
     }
     if (SINGLE_STRUCTURAL_TRIGGER_RE.test(name)) return SINGLE_STRUCTURAL_TRIGGER_MESSAGE;
+    if (name === RESERVED_TRIGGER) return RESERVED_TRIGGER_MESSAGE;
     if (isBadTrigger(name)) {
         return "trigger contains /, \\, $, a tab or a special space, which Snipsy can't use";
     }

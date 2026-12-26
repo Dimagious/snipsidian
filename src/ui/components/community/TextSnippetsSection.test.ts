@@ -148,6 +148,16 @@ describe("TextSnippetsSection", () => {
         expect(notice).toContain("1 trigger has spaces or separators: select the text");
     });
 
+    it("B-257: the note counts the phrase triggers that were imported, not those left out for another group", async () => {
+        plugin.settings.snippets["other/best regards"] = "y";
+        files.set(SOURCE, JSON.stringify({ snippets_file: "best regards : BR\nsee you : SY\nbye bye : BB" }));
+        await clickAndSettle(mount());
+        await apply();
+        const notice = noticeCalls.find((m) => m.startsWith("Imported 2"));
+        expect(notice).toContain("2 triggers have spaces or separators: select the text");
+        expect(notice).not.toContain("3 triggers have");
+    });
+
     it("surfaces a parse error as a Notice with no mutation", async () => {
         files.set(SOURCE, "{broken");
         const before = JSON.stringify(plugin.settings.snippets);

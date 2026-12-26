@@ -128,7 +128,8 @@ press Tab. The dialog and the edit form say so when you type one.
 - The usual quiet places apply (code, math, frontmatter, groups that are off). Prefix mode does not: selecting the
   text is deliberate enough.
 - A plain trigger such as `sig` expands from a selection too, with its normal rules.
-- `/`, `\`, `$`, tabs and line breaks are not allowed here either, and packs and the Espanso import take no such triggers.
+- `/`, `\`, `$`, tabs and line breaks are not allowed here either, and neither is `snipsy patterns`, the name the JSON backup keeps the pattern rules under. A trigger needs at least one word: `...` or `()` is refused.
+- Packs and the Espanso import take single words only, apart from a colon inside one such as `a:b`, which they accept and which expands from a selection.
 - An older Snipsy does not expand them, and leaves them out when it imports a JSON backup.
 
 ### Placeholders

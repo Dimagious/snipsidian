@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { RESERVED_TRIGGER_MESSAGE } from "../engine/triggers";
 import { computeImportDiff, currentValuesForRejected, filterImportKeys } from "./import-diff";
 
 /**
@@ -120,6 +121,12 @@ describe("filterImportKeys / computeImportDiff trigger checks (B-177)", () => {
 
     it("checks the trigger part of a grouped key (g/- is rejected)", () => {
         expect(Object.keys(filterImportKeys({ "g/-": "x" }).accepted)).toEqual([]);
+    });
+
+    it("names the reserved trigger, grouped or not, and not as the generic reason", () => {
+        const { accepted, rejected } = filterImportKeys({ "g/snipsy patterns": "x", ok: "y" });
+        expect(accepted).toEqual({ ok: "y" });
+        expect(rejected.map((r) => r.reason)).toEqual([RESERVED_TRIGGER_MESSAGE]);
     });
 
     it("rejects `$`, a tab, nested `/` and an empty trigger", () => {

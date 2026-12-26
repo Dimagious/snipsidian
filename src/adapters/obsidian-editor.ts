@@ -527,8 +527,8 @@ type CursorInput = { input: ExpandInput; cursor: EditorPosition; lineText: strin
  * one-line selection that is exactly a trigger is replaced, as in the original
  * Text Snippets plugin (B-257: the only way to a trigger with spaces).
  * `manual` adds its other behaviour: a caret strictly inside a word (a word
- * character on both sides) uses the whole word as the candidate. A caret at the START of a word is not "inside": Tab there keeps
- * indenting. The caret is moved to the end of the inserted text afterwards
+ * character on both sides) uses the whole word as the candidate. A caret at
+ * the START of a word is not "inside": Tab there keeps indenting. The caret is moved to the end of the inserted text afterwards
  * (`moveCaretToEnd`), as the original did.
  */
 function cursorExpansionInput(

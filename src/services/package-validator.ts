@@ -7,7 +7,9 @@ import {
   TRIGGER_CHARSET_RE,
   TRIGGER_CHARSET_UNICODE_DESCRIPTION,
   isSelectionTrigger,
-  matchesSelectionCharset,
+  RESERVED_TRIGGER,
+  RESERVED_TRIGGER_MESSAGE,
+  selectionCharsetProblem,
   matchesTriggerCharset,
 } from "../engine/triggers";
 import type { PackageData } from "./package-types";
@@ -494,9 +496,14 @@ export function validatePackageForInstall(
       errors.push(`Trigger "${trigger}" is not allowed: ${BLOCK_MARKER_TRIGGER_MESSAGE}`);
       continue;
     }
+    if (trigger === RESERVED_TRIGGER) {
+      errors.push(`Trigger "${trigger}" is not allowed: ${RESERVED_TRIGGER_MESSAGE}`);
+      continue;
+    }
     if (options.allowSelectionTriggers === true && isSelectionTrigger(trigger)) {
-      if (!matchesSelectionCharset(trigger, allowUnicode)) {
-        errors.push(`Trigger "${truncate(trigger)}" contains characters Snipsy can't use`);
+      const problem = selectionCharsetProblem(trigger, allowUnicode);
+      if (problem !== null) {
+        errors.push(`Trigger "${truncate(trigger)}" ${problem}`);
         continue;
       }
     } else if (!matchesTriggerCharset(trigger, allowUnicode)) {

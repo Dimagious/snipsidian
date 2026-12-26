@@ -235,13 +235,16 @@ export const TRIGGER_CHARSET_UNICODE_DESCRIPTION =
  *  exported without a group, it would take the rules' place. */
 export const RESERVED_TRIGGER = "snipsy patterns";
 
+/** Why `snipsy patterns` is refused, for the places that show a reason. */
+export const RESERVED_TRIGGER_MESSAGE = `"${RESERVED_TRIGGER}" is reserved for the JSON backup`;
+
 export function isBadTrigger(key: string): boolean {
     if (key.length === 0 || key !== key.trim() || key === RESERVED_TRIGGER) return true;
     return FORBIDDEN_CHARS_RE.test(key) || SINGLE_STRUCTURAL_TRIGGER_RE.test(key);
 }
 
 /** A space or any other separator: typing one ends the word, so a trigger that holds one is never typed. */
-const HAS_SEPARATOR_RE = /[\s.,!?;:()[\]{}"']/;
+export const HAS_SEPARATOR_RE = /[\s.,!?;:()[\]{}"']/;
 
 /**
  * B-257: a trigger with a space or a separator in it (`best regards`, `e.g.`,
@@ -255,10 +258,23 @@ export function isSelectionTrigger(key: string): boolean {
     return HAS_SEPARATOR_RE.test(key) && normalizeTrigger(key) === key && !isBadTrigger(key);
 }
 
-/** {@link matchesTriggerCharset} for a {@link isSelectionTrigger} trigger: each word between the separators has to pass. */
+/**
+ * Why a {@link isSelectionTrigger} trigger fails its charset check, or `null` when it passes: it needs at least one
+ * word between the separators (`...` and `()` have none), and each word has to pass {@link matchesTriggerCharset}.
+ * The text continues a sentence that starts with the trigger.
+ */
+export function selectionCharsetProblem(trigger: string, allowUnicode = false): string | null {
+    const words = trigger.split(HAS_SEPARATOR_RE).filter((word) => word.length > 0);
+    if (words.length === 0) return "has only spaces and punctuation, no letter, number or symbol";
+    const bad = words.find((word) => !matchesTriggerCharset(word, allowUnicode));
+    if (bad === undefined) return null;
+    const shown = bad.length > 20 ? `${bad.slice(0, 20)}…` : bad;
+    return `has the word "${shown}", which can only contain ${
+        allowUnicode ? TRIGGER_CHARSET_UNICODE_DESCRIPTION : TRIGGER_CHARSET_DESCRIPTION
+    }`;
+}
+
+/** {@link selectionCharsetProblem} as a yes or no. */
 export function matchesSelectionCharset(trigger: string, allowUnicode = false): boolean {
-    return trigger
-        .split(HAS_SEPARATOR_RE)
-        .filter((word) => word.length > 0)
-        .every((word) => matchesTriggerCharset(word, allowUnicode));
+    return selectionCharsetProblem(trigger, allowUnicode) === null;
 }

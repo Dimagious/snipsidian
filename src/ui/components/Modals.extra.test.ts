@@ -502,6 +502,10 @@ describe("computeTriggerHint", () => {
         }
     });
 
+    it("B-257: the hint quotes the setting name as the settings do", () => {
+        expect(SELECTION_TRIGGER_HINT).toContain('press Tab if "Expand on Tab" is on');
+    });
+
     it("is prefix-aware: mode on + bare word → shows the prefixed form", () => {
         expect(computeTriggerHint("brb", { requirePrefix: true, prefixChar: ":" })).toBe(
             "Will expand when you type: :brb",

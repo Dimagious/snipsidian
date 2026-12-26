@@ -471,7 +471,7 @@ export type ExpansionHintSettings = { requirePrefix?: boolean; prefixChar?: stri
 
 /** B-257: shown wherever a trigger that only a selection can expand is typed in. */
 export const SELECTION_TRIGGER_HINT =
-    'With a space or punctuation it does not expand as you type: select this text in a note and run "Expand trigger at cursor", or press Tab if expand on Tab is on';
+    'With a space or punctuation it does not expand as you type: select this text in a note and run "Expand trigger at cursor", or press Tab if "Expand on Tab" is on';
 
 /**
  * B-137 fold-in (ux#5): compute the "Will expand when you type: …"

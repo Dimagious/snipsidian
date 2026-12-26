@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { applyAddSnippet, planAddSnippet, planEditSnippet } from "./snippet-ops";
+import { RESERVED_TRIGGER_MESSAGE } from "../engine/triggers";
 import { makeDefaultSettings } from "../test/factories/plugin";
 import type { SnipSidianSettings } from "../types";
 
@@ -38,6 +39,11 @@ describe("snippet-ops.planAddSnippet", () => {
             ok: false,
             reason: "Invalid trigger: empty, or contains /, \\, $, a tab or a special space",
         });
+    });
+
+    it("names the reserved trigger instead of the generic reason", () => {
+        const plan = planAddSnippet({ trigger: "snipsy patterns", replacement: "x", group: "" }, withSnippets({}));
+        expect(plan).toEqual({ ok: false, reason: `Invalid trigger: ${RESERVED_TRIGGER_MESSAGE}` });
     });
 
     it("takes a trigger with spaces or separators (B-257), stored as written", () => {
