@@ -86,19 +86,27 @@ const EMOJI_SEQUENCE_SOURCE =
     "[0-9#*]\\uFE0F\\u20E3|\\u{1F3F4}\\u{E0067}\\u{E0062}(?:\\u{E0065}\\u{E006E}\\u{E0067}|\\u{E0073}\\u{E0063}\\u{E0074}|\\u{E0077}\\u{E006C}\\u{E0073})\\u{E007F}|" +
     `${PICTOGRAPH_UNIT_SOURCE}(?:\\u200D${PICTOGRAPH_UNIT_SOURCE})*`;
 
+/** A pictograph this engine's Unicode tables do not assign yet: an emoji newer
+ *  than the device, or a reserved code point. */
+const UNKNOWN_PICTOGRAPH_SOURCE = "(?=\\p{Cn})\\p{Extended_Pictographic}";
+
 /** `undefined`: not built yet. `null`: this engine cannot build it. */
 let emojiSequenceRe: RegExp | null | undefined;
+let unknownPictographRe: RegExp | null = null;
 
 /** The emoji pattern, or null when the engine does not know the Unicode
  *  properties it needs. Logged once; the callers then treat a trigger as
  *  having no emoji: plain symbol emoji still pass as symbols, and sequences
- *  with joiners or selectors are skipped as invisible characters. */
+ *  with joiners or selectors (`❤️`, keycaps, the flags of England, Scotland and
+ *  Wales) are skipped as invisible characters. */
 function emojiPatterns(): RegExp | null {
     if (emojiSequenceRe !== undefined) return emojiSequenceRe;
     try {
         emojiSequenceRe = new RegExp(EMOJI_SEQUENCE_SOURCE, "gu");
+        unknownPictographRe = new RegExp(UNKNOWN_PICTOGRAPH_SOURCE, "u");
     } catch (err) {
         emojiSequenceRe = null;
+        unknownPictographRe = null;
         console.error("[snipsy] emoji triggers are limited: this Obsidian cannot read Unicode emoji properties", err);
     }
     return emojiSequenceRe;
@@ -107,6 +115,7 @@ function emojiPatterns(): RegExp | null {
 /** Forget the built pattern (tests only). */
 export function resetEmojiPatternsForTests(): void {
     emojiSequenceRe = undefined;
+    unknownPictographRe = null;
 }
 
 /** `trigger` with every whole emoji replaced by a plain letter, so the checks
@@ -122,7 +131,7 @@ function hasMarkAfterEmoji(trigger: string): boolean {
     const re = emojiPatterns();
     if (!re) return false;
     for (const m of trigger.matchAll(re)) {
-        if (/^\p{M}/u.test(trigger.slice(m.index + m[0].length))) return true;
+        if (TRIGGER_LEADING_MARK_RE.test(trigger.slice(m.index + m[0].length))) return true;
     }
     return false;
 }
@@ -137,6 +146,12 @@ export function describeEmojiProblem(trigger: string): string | null {
         return "trigger has a keycap without the variation selector U+FE0F, so it is not a whole emoji";
     }
     if (hasMarkAfterEmoji(trigger)) return "trigger has a combining mark right after an emoji";
+    emojiPatterns(); // builds unknownPictographRe too
+    const unknown = unknownPictographRe?.exec(trigger);
+    if (unknown) {
+        const cp = (unknown[0].codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0");
+        return `trigger has a character this device does not know as an emoji (U+${cp})`;
+    }
     return null;
 }
 

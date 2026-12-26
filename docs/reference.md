@@ -498,7 +498,8 @@ character. Triggers with spaces, `/`, `\`, `$`, a backtick or one of Snipsy's se
 `#` to `######` and `%%`, which would rewrite headings and comments as you type, and triggers with
 an invisible character outside an emoji (a joiner such as ZWNJ U+200C or ZWJ U+200D, as in Persian `می‌خواهم` or Indic
 conjuncts, a soft hyphen, a zero-width space); the reason names the character. A keycap without its U+FE0F
-and an emoji followed by a combining mark are skipped with their own reason.
+and an emoji followed by a combining mark are skipped with their own reason, and so is an emoji newer than
+the device's Unicode tables (the reason gives its code point).
 Snipsy ends a word at its own fixed separators (space, Tab, Enter, `. , ! ? ; : ( ) [ ] { } " '`; the
 ideographic space U+3000 does not count), so a trigger expands only after one of them, and it must start at the line start or right after a
 separator. CJK or Arabic punctuation such as `。` or `،` does not end a trigger, same as for

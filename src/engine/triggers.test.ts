@@ -208,14 +208,14 @@ describe("triggers.findInvisibleTriggerChar", () => {
 describe("triggers: emoji edge cases", () => {
     it.each([
         ["an unassigned code point in a reserved pictograph range", "\u{1FC00}"],
-        ["an unassigned pictograph next to letters", "a\u{1F2FF}b"],
-        ["an unassigned pictograph after a joiner", "\u{1F600}\u200D\u{1FAFF}"],
+        ["an unassigned pictograph next to letters", "a\u{1FFFD}b"],
+        ["an unassigned pictograph after a joiner", "\u{1F600}\u200D\u{1FC00}"],
     ])("rejects %s when opted in", (_name, t) => {
         expect(matchesTriggerCharset(t, true)).toBe(false);
     });
 
     it("names the joiner when it joins an unassigned code point to an emoji", () => {
-        expect(findInvisibleTriggerChar("\u{1F600}\u200D\u{1FAFF}")).toBe("U+200D");
+        expect(findInvisibleTriggerChar("\u{1F600}\u200D\u{1FC00}")).toBe("U+200D");
     });
 
     it.each([
@@ -241,6 +241,15 @@ describe("triggers: emoji edge cases", () => {
         expect(matchesTriggerCharset(t, true)).toBe(false);
         expect(describeEmojiProblem(t)).toBe(
             "trigger has a keycap without the variation selector U+FE0F, so it is not a whole emoji",
+        );
+    });
+
+    it.each([
+        ["alone", "\u{1FFFD}", "1FFFD"],
+        ["between letters", "a\u{1FC00}b", "1FC00"],
+    ])("names a pictograph the device does not know as an emoji, %s", (_name, t, cp) => {
+        expect(describeEmojiProblem(t)).toBe(
+            `trigger has a character this device does not know as an emoji (U+${cp})`,
         );
     });
 
@@ -275,6 +284,7 @@ describe("triggers: engine without Unicode emoji properties", () => {
         expect(findInvisibleTriggerChar("\u2764\uFE0F")).toBe("U+FE0F");
         expect(describeEmojiProblem("\u{1F600}\u0301")).toBeNull();
         expect(describeEmojiProblem("1\u20E3")).not.toBeNull(); // the keycap rule needs no property
+        expect(describeEmojiProblem("\u{1FFFD}")).toBeNull(); // no property, no unknown-emoji reason
         expect(log).toHaveBeenCalledTimes(1);
         expect(String(log.mock.calls[0]?.[0])).toContain("[snipsy] emoji triggers are limited");
         expect(log.mock.calls[0]?.[1]).toBeInstanceOf(SyntaxError);
