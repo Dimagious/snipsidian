@@ -19,6 +19,7 @@ import {
     TextPromptModal,
     AddSnippetModal,
     ConfirmModal,
+    SELECTION_TRIGGER_HINT,
     computeTriggerHint,
 } from "./Modals";
 import { nth } from "../../test/helpers";
@@ -492,6 +493,13 @@ describe("computeTriggerHint", () => {
 
     it("returns null when the input normalises to empty (colon-only)", () => {
         expect(computeTriggerHint(":")).toBeNull();
+    });
+
+    it("B-257: a trigger with a space or a separator says it needs a selection, prefix mode or not", () => {
+        for (const raw of ["best regards", "e.g.", ":my name:"]) {
+            expect(computeTriggerHint(raw)).toBe(SELECTION_TRIGGER_HINT);
+            expect(computeTriggerHint(raw, { requirePrefix: true, prefixChar: ":" })).toBe(SELECTION_TRIGGER_HINT);
+        }
     });
 
     it("is prefix-aware: mode on + bare word → shows the prefixed form", () => {

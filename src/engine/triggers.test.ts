@@ -3,6 +3,8 @@ import {
     BLOCK_MARKER_TRIGGER_RE,
     findInvisibleTriggerChar,
     isBadTrigger,
+    isSelectionTrigger,
+    matchesSelectionCharset,
     matchesTriggerCharset,
     normalizeTrigger,
     TRIGGER_CHARSET_RE,
@@ -41,15 +43,19 @@ describe("triggers.normalizeTrigger", () => {
 });
 
 describe("triggers.isBadTrigger", () => {
-    it("rejects empty or triggers containing separators/punctuation", () => {
+    it("rejects empty or untrimmed triggers, / \\ $, other whitespace and the backup's own key", () => {
         expect(isBadTrigger("")).toBe(true);
-        expect(isBadTrigger("a b")).toBe(true);   // space
-        expect(isBadTrigger("a.b")).toBe(true);   // dot
+        expect(isBadTrigger(" a")).toBe(true);
+        expect(isBadTrigger("a\tb")).toBe(true);
+        expect(isBadTrigger("a\nb")).toBe(true);
+        expect(isBadTrigger("a\u00A0b")).toBe(true);
+        expect(isBadTrigger("snipsy patterns")).toBe(true);
         expect(isBadTrigger("a/b")).toBe(true);   // slash
         expect(isBadTrigger("a\\b")).toBe(true);  // backslash
         expect(isBadTrigger("$x")).toBe(true);    // placeholder syntax
-        expect(isBadTrigger("(")).toBe(true);
-        expect(isBadTrigger("a:b")).toBe(true);   // colon in middle
+    });
+    it("accepts spaces and separators inside: such a trigger expands from a selection (B-257)", () => {
+        for (const ok of ["a b", "a.b", "a:b", "e.g.", "- >", "(c)"]) expect(isBadTrigger(ok), ok).toBe(false);
     });
     it("accepts simple word-like triggers (latin or unicode letters)", () => {
         expect(isBadTrigger("ab")).toBe(false);
@@ -73,10 +79,30 @@ describe("triggers.isBadTrigger", () => {
         for (const bad of ["-", "+", "*", ">", "|"]) expect(isBadTrigger(bad), bad).toBe(true);
         for (const ok of ["--", "->", ">=", "<->", "**"]) expect(isBadTrigger(ok), ok).toBe(false);
     });
-    it("still rejects separators, slash, backslash and $ mixed with symbols", () => {
-        for (const bad of ["->/", "<\\=", "$->", "- >", "->.", "a:b->"]) {
+    it("still rejects slash, backslash and $ mixed with symbols", () => {
+        for (const bad of ["->/", "<\\=", "$->", "a b/c"]) {
             expect(isBadTrigger(bad), bad).toBe(true);
         }
+    });
+});
+
+describe("triggers.isSelectionTrigger (B-257)", () => {
+    it("is a trigger that typing cannot fire: a space or a separator in it", () => {
+        for (const yes of ["best regards", "e.g.", "a:b", "т. д.", "don't", "(c)", "👍 ok"]) {
+            expect(isSelectionTrigger(yes), yes).toBe(true);
+        }
+    });
+    it("is not a plain word, an Espanso spelling or a trigger no path accepts", () => {
+        for (const no of ["", "brb", "->", ":smile:", ":my name:", "re:", " a b", "a b/c", "cost $ 5", "snipsy patterns"]) {
+            expect(isSelectionTrigger(no), no).toBe(false);
+        }
+    });
+    it("the charset is checked word by word", () => {
+        expect(matchesSelectionCharset("best regards")).toBe(true);
+        expect(matchesSelectionCharset("с уважением")).toBe(false);
+        expect(matchesSelectionCharset("с уважением 👍", true)).toBe(true);
+        expect(matchesSelectionCharset("a\u200Bb c", true)).toBe(false);
+        expect(matchesSelectionCharset("a `b", true)).toBe(false);
     });
 });
 

@@ -997,11 +997,16 @@ describe("adapters/obsidian-editor: B-244 tryExpandAtCursor", () => {
         expect(await tryExpandAtCursor(asEditor(end), dict, deps)).toMatchObject({ original: "brb" });
     });
 
-    it("does nothing while text is selected", async () => {
+    it("replaces a selection that is a trigger, and nothing else that is selected (B-257)", async () => {
         const ed = at("brb");
         ed.selection = "brb";
-        expect(await tryExpandAtCursor(asEditor(ed), dict, deps)).toBeUndefined();
-        expect(ed.getLine(0)).toBe("brb");
+        expect(await tryExpandAtCursor(asEditor(ed), dict, deps)).toBeDefined();
+        expect(ed.getLine(0)).toBe("be right back");
+
+        const other = at("say brb");
+        other.selection = "say brb";
+        expect(await tryExpandAtCursor(asEditor(other), dict, deps)).toBeUndefined();
+        expect(other.getLine(0)).toBe("say brb");
     });
 
     it("does nothing inside inline code, a fenced block, frontmatter and math", async () => {
@@ -2058,9 +2063,64 @@ describe("adapters/obsidian-editor: B-255 manual expansion (selection, caret ins
         expect(await tryExpandAtCursor(asEditor(ed), dict, deps)).toBeUndefined();
     });
 
-    it("a selection spanning a separator is never a trigger", async () => {
+    it("a selection of a trigger plus other words is left alone", async () => {
         const ed = at("a brb", 5, "a brb");
         expect(await tryExpandAtCursor(asEditor(ed), dict, deps)).toBeUndefined();
+    });
+
+    describe("B-257: triggers with spaces and separators", () => {
+        const phrases: Dict = {
+            ...dict, "best regards": "Best,\nDmitriy", "e.g.": "for example", "my link": "[$1]($2)", "caf\u00E9 bar": "x", regards: "R",
+        };
+
+        it("expand from a selection, with Tab and with the command, and the caret lands after the text", async () => {
+            for (const manual of [true, false]) {
+                const ed = at("so, best regards!", 16, "best regards");
+                const result = await tryExpandAtCursor(asEditor(ed), phrases, { ...deps, manual });
+                expect(result?.original).toBe("best regards");
+                expect([ed.getLine(0), ed.getLine(1)]).toEqual(["so, Best,", "Dmitriy!"]);
+                expect(ed.getCursor()).toEqual({ line: 1, ch: 7 });
+            }
+        });
+
+        it("take their separators with them", async () => {
+            const ed = at("see e.g. this", 8, "e.g.");
+            await tryExpandAtCursor(asEditor(ed), phrases, deps);
+            expect(ed.getLine(0)).toBe("see for example this");
+        });
+
+        it("open a field session", async () => {
+            const result = await tryExpandAtCursor(asEditor(at("my link", 7, "my link")), phrases, deps);
+            expect(result?.session?.fields).toEqual([1, 3]);
+        });
+
+        it("match a selection typed with a combining accent", async () => {
+            const ed = at("cafe\u0301 bar", 9, "cafe\u0301 bar");
+            await tryExpandAtCursor(asEditor(ed), phrases, deps);
+            expect(ed.getLine(0)).toBe("x");
+        });
+
+        it("need no prefix in prefix mode", async () => {
+            const ed = at("best regards", 12, "best regards");
+            expect(await tryExpandAtCursor(asEditor(ed), phrases, { ...deps, prefix: ":" })).toBeDefined();
+        });
+
+        it("are never fired by typing or from a caret without a selection: the last word is what counts there", async () => {
+            const typed = at("best regards ");
+            await tryExpandAtSeparator(asEditor(typed), phrases, { now: deps.now });
+            expect(typed.getLine(0)).toBe("best R ");
+            const caret = at("so, e.g.", 8);
+            expect(await tryExpandAtCursor(asEditor(caret), phrases, deps)).toBeUndefined();
+        });
+
+        it("a part of the phrase, more than the phrase, other letter case and code are left alone", async () => {
+            const code = at("`best regards`", 13, "best regards");
+            for (const ed of [at("best regards", 8, "best reg"), at("a best regards", 14, "a best regards"), at("Best regards", 12, "Best regards"), code]) {
+                const before = ed.getLine(0);
+                expect(await tryExpandAtCursor(asEditor(ed), phrases, deps)).toBeUndefined();
+                expect(ed.getLine(0)).toBe(before);
+            }
+        });
     });
 
     it("a selected trigger inside code is not expanded", async () => {
@@ -2120,9 +2180,8 @@ describe("adapters/obsidian-editor: B-255 manual expansion (selection, caret ins
         expect(await tryExpandAtCursor(asEditor(ed), {}, deps)).toBeUndefined();
     });
 
-    it("without `manual` the command keeps its old rules (selection and mid-word do nothing)", async () => {
+    it("without `manual` (the command) mid-word does nothing", async () => {
         const plain = { now: deps.now };
-        expect(await tryExpandAtCursor(asEditor(at("say brb", 7, "brb")), dict, plain)).toBeUndefined();
         expect(await tryExpandAtCursor(asEditor(at("say brb now", 6)), dict, plain)).toBeUndefined();
     });
 });

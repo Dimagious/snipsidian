@@ -31,15 +31,14 @@ export function normalizeTrigger(raw: string): string {
 }
 
 /**
- * Characters that disqualify a string from being a trigger key:
- * whitespace and every separator (`src/shared/delimiters.ts` — they
- * would split the trigger before the expander sees it), `/` and `\`
- * (the store key is `<group>/<trigger>`, S-006), and `$` (placeholder
- * syntax). Hyphen is NOT forbidden: word-bound matching handles `--`
- * and `a-b` fine (B-171). Symbols `- < > = + ~ * ^ | &` are allowed.
+ * Characters that disqualify a string from being a trigger key: `/` and
+ * `\` (the store key is `<group>/<trigger>`, S-006), `$` (placeholder
+ * syntax) and any whitespace but a plain space. Hyphen is NOT forbidden:
+ * word-bound matching handles `--` and `a-b` fine (B-171). A space or a
+ * separator (`src/shared/delimiters.ts`) makes a trigger that expands from a
+ * selection only, see {@link isSelectionTrigger} (B-257).
  */
-// eslint-disable-next-line no-useless-escape -- \[ and \] are REQUIRED inside [] to match literal brackets
-const FORBIDDEN_CHARS_RE = /[\s.,!?;()\[\]{}"'/\\$]/;
+const FORBIDDEN_CHARS_RE = /[/\\$]|[^\S ]/;
 
 /**
  * Strict ASCII allowlist for triggers arriving from untrusted sources
@@ -158,23 +157,34 @@ export const TRIGGER_CHARSET_DESCRIPTION =
 export const TRIGGER_CHARSET_UNICODE_DESCRIPTION =
     "letters of any language, numbers, emoji and symbols, but no spaces, separators, backticks, / \\ or $";
 
-/** Matches keys with a colon NOT at index 0, i.e. one in the middle. */
-const COLON_IN_MIDDLE_RE = /^[^:]*:.*:/;
+/** The JSON backup keeps the pattern rules under this key (`core/json-backup.ts`), so no snippet may be named so:
+ *  exported without a group, it would take the rules' place. */
+export const RESERVED_TRIGGER = "snipsy patterns";
 
 export function isBadTrigger(key: string): boolean {
-    // Allow colons at the beginning (like :plot, :scene) but not in the middle
-    // Allow underscores
-    if (key.length === 0) return true;
+    if (key.length === 0 || key !== key.trim() || key === RESERVED_TRIGGER) return true;
+    return FORBIDDEN_CHARS_RE.test(key) || SINGLE_STRUCTURAL_TRIGGER_RE.test(key);
+}
 
-    if (FORBIDDEN_CHARS_RE.test(key)) return true;
+/** A space or any other separator: typing one ends the word, so a trigger that holds one is never typed. */
+const HAS_SEPARATOR_RE = /[\s.,!?;:()[\]{}"']/;
 
-    if (SINGLE_STRUCTURAL_TRIGGER_RE.test(key)) return true;
+/**
+ * B-257: a trigger with a space or a separator in it (`best regards`, `e.g.`,
+ * `a:b`). Typing cannot fire it, because its first separator already ends the
+ * word; it expands when exactly this text is selected and Tab or the command
+ * "Expand trigger at cursor" is pressed, as in the Text Snippets plugin.
+ * Colons at the ends do not count: `:smile:` is the Espanso spelling of
+ * `smile` ({@link normalizeTrigger}).
+ */
+export function isSelectionTrigger(key: string): boolean {
+    return HAS_SEPARATOR_RE.test(key) && normalizeTrigger(key) === key && !isBadTrigger(key);
+}
 
-    // Reject `a:b:c`-style middle-colon keys (allowed: leading colon only).
-    if (COLON_IN_MIDDLE_RE.test(key)) return true;
-
-    // Also reject `a:b` where the colon is not at position 0.
-    if (key.includes(":") && !key.startsWith(":")) return true;
-
-    return false;
+/** {@link matchesTriggerCharset} for a {@link isSelectionTrigger} trigger: each word between the separators has to pass. */
+export function matchesSelectionCharset(trigger: string, allowUnicode = false): boolean {
+    return trigger
+        .split(HAS_SEPARATOR_RE)
+        .filter((word) => word.length > 0)
+        .every((word) => matchesTriggerCharset(word, allowUnicode));
 }

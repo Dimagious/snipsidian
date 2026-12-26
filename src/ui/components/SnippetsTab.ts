@@ -4,9 +4,10 @@ import { splitKey, slugifyGroup } from "../../store/keys";
 import { forgetDeletedGroup, GroupManager, renameGroupInSettings } from "../utils/group-utils";
 import { UIStateManager } from "../utils/ui-state";
 import { renderPlaceholderHint } from "../utils/placeholder-hint";
-import { AddSnippetModal, ConfirmModal, FixTriggersModal, GroupPickerModal, TextPromptModal, type SnippetOpResult } from "./Modals";
+import { AddSnippetModal, ConfirmModal, FixTriggersModal, GroupPickerModal, SELECTION_TRIGGER_HINT, TextPromptModal, type SnippetOpResult } from "./Modals";
 import { applyAddSnippet, planEditSnippet } from "../../core/snippet-ops";
 import { commitSnippets } from "../../core/commit-snippets";
+import { isSelectionTrigger, normalizeTrigger } from "../../engine/triggers";
 import {
     applyDeadTriggerRenames,
     planDeadTriggerFix,
@@ -751,7 +752,14 @@ export class SnippetsTab {
         // until save. This is the core of B-021's fix.
         triggerInput.addEventListener("input", () => {
             draft.triggerName = triggerInput.value;
+            updateHint();
         });
+        // B-257: an edit such as `sig` to `sig.` turns typing off for this trigger, so say it here.
+        const hint = triggerField.createDiv({ cls: "snipsy-hint", text: SELECTION_TRIGGER_HINT, attr: { "aria-live": "polite" } });
+        const updateHint = (): void => {
+            hint.toggle(isSelectionTrigger(normalizeTrigger(triggerInput.value)));
+        };
+        updateHint();
 
         const replacementField = form.createDiv({ cls: "field is-full" });
         replacementField.createEl("label", { text: "Replacement" });

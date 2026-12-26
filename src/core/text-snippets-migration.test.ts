@@ -30,9 +30,16 @@ describe("core/text-snippets-migration (B-254)", () => {
     });
 
     it("reports skipped records and keeps the rest", () => {
-        const result = plan({ snippets_file: "ok : fine\nno separator here\nbad trigger : x" });
+        const result = plan({ snippets_file: "ok : fine\nno separator here\nw/o : x" });
         expect(Object.keys(result.settings.snippets)).toEqual(["text-snippets/ok"]);
-        expect(result.skipped.map((s) => s.trigger)).toEqual(["no separator here", "bad trigger"]);
+        expect(result.skipped.map((s) => s.trigger)).toEqual(["no separator here", "w/o"]);
+    });
+
+    it("keeps triggers with spaces and separators and notes how they expand (B-257)", () => {
+        const result = plan({ snippets_file: "best regards : BR\nт. д. : x" });
+        expect(result.settings.snippets).toEqual({ "text-snippets/best regards": "BR", "text-snippets/т. д.": "x" });
+        expect(result.skipped).toEqual([]);
+        expect(result.notes[0]).toContain("2 triggers have spaces or separators");
     });
 
     it("keeps symbol and emoji triggers, a lone # is reported", () => {

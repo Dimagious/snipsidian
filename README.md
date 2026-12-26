@@ -41,7 +41,8 @@ triggers and replacements, preview the result and insert it. You can give it a h
 <img alt="The Insert snippet window: typing meet narrows the list and previews a meeting template, and Enter inserts it into the note" src="docs/screens/picker.gif" width="100%">
 
 **Add your own.** Select text, run **Snipsy: Add snippet from selection** and type a trigger.
-Symbols and emoji work too, so `->` can become `→` and `@me` your name.
+Symbols and emoji work too, so `->` can become `→` and `@me` your name. A trigger with spaces, such as
+`best regards`, expands when you select it and press a key.
 
 **Install a pack.** Thirteen packs, one click each: Meetings, Daily Journal, Code Review, Symbols &
 Math and more. Each pack gets its own group, so you can mute it or delete it whole.

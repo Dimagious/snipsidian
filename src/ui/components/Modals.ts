@@ -5,7 +5,7 @@ import { displayGroupTitle, slugifyGroup, splitKey } from "../../store/keys";
 import { computeImportDiff } from "../../services/import-diff";
 import type { JsonPatternPlan } from "../../core/json-backup";
 import { renderJsonPatternPreview } from "./JsonPatternPreview";
-import { normalizeTrigger } from "../../engine/triggers";
+import { isSelectionTrigger, normalizeTrigger } from "../../engine/triggers";
 import { SETTING_TEXTAREA_CLASS } from "../utils/style-hooks";
 import { renderPlaceholderHint } from "../utils/placeholder-hint";
 
@@ -469,6 +469,10 @@ export type SnippetOpResult = { ok: true } | { ok: false; error: string };
  *  `plugin.settings.expansion` (currently only `SnippetsTab`). */
 export type ExpansionHintSettings = { requirePrefix?: boolean; prefixChar?: string };
 
+/** B-257: shown wherever a trigger that only a selection can expand is typed in. */
+export const SELECTION_TRIGGER_HINT =
+    'With a space or punctuation it does not expand as you type: select this text in a note and run "Expand trigger at cursor", or press Tab if expand on Tab is on';
+
 /**
  * B-137 fold-in (ux#5): compute the "Will expand when you type: …"
  * hint for the Add-snippet modal's Trigger field. Mirrors the
@@ -482,13 +486,15 @@ export type ExpansionHintSettings = { requirePrefix?: boolean; prefixChar?: stri
  * (stored keys stay bare — the prefix is consumed by the engine at
  * match time, see `engine/match.ts`). The hint only shows when that
  * effective form differs from what the user literally typed — no
- * surprise, nothing to show.
+ * surprise, nothing to show. A trigger with a space or a separator
+ * always gets a hint: typing does not expand it (B-257).
  */
 export function computeTriggerHint(raw: string, expansion?: ExpansionHintSettings): string | null {
     const trimmed = raw.trim();
     if (!trimmed) return null;
     const normalized = normalizeTrigger(trimmed);
     if (!normalized) return null;
+    if (isSelectionTrigger(normalized)) return SELECTION_TRIGGER_HINT;
     const prefixChar = expansion?.requirePrefix ? (expansion.prefixChar || ":") : "";
     const effective = `${prefixChar}${normalized}`;
     if (effective === trimmed) return null;
@@ -553,7 +559,7 @@ export class AddSnippetModal extends Modal {
 
         const triggerSetting = new Setting(contentEl)
             .setName("Trigger")
-            .setDesc("The text that expands into your replacement. Use letters, numbers and symbols like -> or <=; no spaces, slashes or $")
+            .setDesc("The text that expands into your replacement. Use letters, numbers and symbols like -> or <=; no slashes or $")
             .addText((text) => {
                 refs.trigger = text.inputEl;
                 text

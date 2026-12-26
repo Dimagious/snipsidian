@@ -122,15 +122,15 @@ describe("filterImportKeys / computeImportDiff trigger checks (B-177)", () => {
         expect(Object.keys(filterImportKeys({ "g/-": "x" }).accepted)).toEqual([]);
     });
 
-    it("rejects `$`, spaces, nested `/` and an empty trigger", () => {
+    it("rejects `$`, a tab, nested `/` and an empty trigger", () => {
         const { accepted, rejected } = filterImportKeys({
             "a$b": "x",
-            "a b": "x",
+            "a\tb": "x",
             "g/a/b": "x",
             "g/": "x",
         });
         expect(accepted).toEqual({});
-        expect(rejected.map((r) => r.key).sort()).toEqual(["a b", "a$b", "g/", "g/a/b"]);
+        expect(rejected.map((r) => r.key).sort()).toEqual(["a\tb", "a$b", "g/", "g/a/b"]);
         expect(rejected.find((r) => r.key === "g/")?.reason).toBe("empty trigger");
     });
 
@@ -157,10 +157,9 @@ describe("filterImportKeys / computeImportDiff trigger checks (B-177)", () => {
         expect(Object.keys(accepted).sort()).toEqual([":smile:", "emoji/:wave:"]);
     });
 
-    it("rejects a colon in the middle (the fixer cannot repair it)", () => {
-        const { accepted, rejected } = filterImportKeys({ "a:b": "x", ":a:b:": "y", "g/a:b": "z" });
-        expect(accepted).toEqual({});
-        expect(rejected.length).toBe(3);
+    it("accepts spaces and separators inside a trigger, so a backup with them comes back whole (B-257)", () => {
+        const file = { "best regards": "x", "g/e.g.": "y", "g/a:b": "z" };
+        expect(filterImportKeys(file)).toEqual({ accepted: file, rejected: [] });
     });
 
     it("replace: an existing key rejected in the file is not listed as removed and keeps its current value", () => {

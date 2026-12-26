@@ -124,6 +124,8 @@ describe("TextSnippetsSection", () => {
     });
 
     it("reports skipped records and warnings in the success Notice", async () => {
+        // Another group owns this trigger, so the import leaves it out (B-184).
+        plugin.settings.snippets["other/bad trigger"] = "y";
         files.set(
             SOURCE,
             JSON.stringify({ snippets_file: "ok : fine\nbad trigger : x\nform : a$tb$b $tb$c" }),
@@ -134,6 +136,16 @@ describe("TextSnippetsSection", () => {
         const notice = noticeCalls.find((m) => m.startsWith("Imported 2"));
         expect(notice).toContain("1 skipped: bad trigger");
         expect(notice).toContain("form (tab stop next to text or a backslash removed)");
+    });
+
+    it("B-257: a second import after an update adds the triggers with spaces and says how they expand", async () => {
+        plugin.settings.snippets["text-snippets/brb"] = "be right back";
+        files.set(SOURCE, JSON.stringify({ snippets_file: "brb : be right back\nbest regards : BR" }));
+        await clickAndSettle(mount());
+        await apply();
+        expect(plugin.settings.snippets["text-snippets/best regards"]).toBe("BR");
+        const notice = noticeCalls.find((m) => m.startsWith("Imported 1 snippet"));
+        expect(notice).toContain("1 trigger has spaces or separators: select the text");
     });
 
     it("surfaces a parse error as a Notice with no mutation", async () => {
@@ -286,10 +298,10 @@ describe("TextSnippetsSection: preview and write path", () => {
 
     it("a real conflict shows the skip summary in the modal; Apply with overwrite writes", async () => {
         plugin.settings.snippets["text-snippets/brb"] = "other";
-        files.set(SOURCE, JSON.stringify({ snippets_file: "brb : be right back\nbad trigger : x" }));
+        files.set(SOURCE, JSON.stringify({ snippets_file: "brb : be right back\nw/o : x" }));
         await clickAndSettle(mount());
         const info = document.body.querySelector(".modal-content .snipsy-espanso-skip-status");
-        expect(info?.textContent).toContain("1 skipped: bad trigger");
+        expect(info?.textContent).toContain("1 skipped: w/o");
         expect(plugin.settings.snippets["text-snippets/brb"]).toBe("other");
 
         const overwrite = Array.from(document.body.querySelectorAll("button")).find(

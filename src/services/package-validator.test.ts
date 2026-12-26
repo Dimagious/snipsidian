@@ -1135,6 +1135,26 @@ describe("package-validator", () => {
     });
   });
 
+  describe("validatePackageForInstall: allowSelectionTriggers (B-257)", () => {
+    const install = (trigger: string, options = {}) =>
+      validatePackageForInstall({ label: "Mine", snippets: { [trigger]: "x" } }, options);
+
+    it("refuses spaces and separators by default, as for packs", () => {
+      expect(install("best regards").isValid).toBe(false);
+      expect(install("e.g.", { allowUnicode: true }).isValid).toBe(false);
+    });
+
+    it("takes them when opted in, and still checks each word", () => {
+      expect(install("best regards", { allowSelectionTriggers: true }).isValid).toBe(true);
+      expect(install("e.g.", { allowSelectionTriggers: true }).isValid).toBe(true);
+      expect(install("с уважением", { allowSelectionTriggers: true, allowUnicode: true }).isValid).toBe(true);
+      expect(install("с уважением", { allowSelectionTriggers: true }).errors).toEqual([
+        'Trigger "с уважением" contains characters Snipsy can\'t use',
+      ]);
+      expect(install("a b/c", { allowSelectionTriggers: true }).isValid).toBe(false);
+    });
+  });
+
   describe("catalog compatibility (B-202)", () => {
     const dir = join(__dirname, "__fixtures__", "catalog");
     const files = readdirSync(dir).filter((f) => f.endsWith(".yml"));

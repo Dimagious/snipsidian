@@ -48,7 +48,7 @@ function invalidTriggerReason(trigger: string): string {
     if (SINGLE_STRUCTURAL_TRIGGER_RE.test(trigger)) {
         return `Invalid trigger: ${SINGLE_STRUCTURAL_TRIGGER_MESSAGE}`;
     }
-    return "Invalid trigger: empty, or contains spaces, separators, / \\ or $";
+    return "Invalid trigger: empty, or contains /, \\, $, a tab or a special space";
 }
 
 /**

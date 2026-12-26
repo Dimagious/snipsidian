@@ -36,12 +36,19 @@ describe("snippet-ops.planAddSnippet", () => {
         );
         expect(plan).toEqual({
             ok: false,
-            reason: "Invalid trigger: empty, or contains spaces, separators, / \\ or $",
+            reason: "Invalid trigger: empty, or contains /, \\, $, a tab or a special space",
         });
     });
 
-    it("rejects trigger with embedded separator (space/dot/slash/colon-in-middle)", () => {
-        for (const bad of ["a b", "a.b", "a/b", "a:b"]) {
+    it("takes a trigger with spaces or separators (B-257), stored as written", () => {
+        for (const trigger of ["best regards", "e.g.", "a:b"]) {
+            const plan = planAddSnippet({ trigger, replacement: "x", group: "Mail" }, withSnippets({}));
+            expect(plan).toEqual({ ok: true, data: { key: `mail/${trigger}`, value: "x" } });
+        }
+    });
+
+    it("rejects a trigger with /, \\, $ or a tab", () => {
+        for (const bad of ["a/b", "a\\b", "a$b", "a\tb"]) {
             const plan = planAddSnippet(
                 { trigger: bad, replacement: "x", group: "" },
                 withSnippets({}),
@@ -209,10 +216,10 @@ describe("snippet-ops.planEditSnippet", () => {
         expect(plan).toEqual({ ok: false, reason: "Replacement cannot be empty" });
     });
 
-    it("rejects invalid trigger (contains separator) on edit", () => {
+    it("rejects invalid trigger (contains a slash) on edit", () => {
         const plan = planEditSnippet(
             "markdown/todo",
-            { triggerName: "a b", replacement: "x" },
+            { triggerName: "a/b", replacement: "x" },
             withSnippets({ "markdown/todo": "- [ ]" }),
         );
         expect(plan.ok).toBe(false);

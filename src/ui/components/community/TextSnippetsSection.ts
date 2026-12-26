@@ -148,6 +148,7 @@ export class TextSnippetsSection {
     // ANOTHER group are left out (listed as skipped), the rest proceeds.
     const plan = planGroupedImport(parsed.snippets, GROUP_SLUG, this.plugin.settings, {
       allowUnicode: true,
+      allowSelectionTriggers: true,
     });
 
     if (!plan.validation.isValid) {

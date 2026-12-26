@@ -57,7 +57,7 @@ export function planTextSnippetsMigration(
     // Everything else stays: per-entry trigger length/charset and replacement
     // length (a failing entry is skipped and reported, the rest imports) and
     // the 2 MiB total-size cap (fails the whole migration, original untouched).
-    const gate = { allowUnicode: true, maxSnippets: Infinity };
+    const gate = { allowUnicode: true, allowSelectionTriggers: true, maxSnippets: Infinity };
     const skipped = [...parsed.skipped];
     const acceptedEntries: Array<[string, string]> = [];
     for (const [trigger, replace] of Object.entries(parsed.snippets)) {
