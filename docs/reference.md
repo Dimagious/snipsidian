@@ -32,7 +32,8 @@ that is off, so `now` in a script stays `now`.
 - Enter after a trigger on an indented line does not expand it; a space, punctuation or Tab
   (with **Expand on Tab**) does.
 - The switch follows the group when you rename it; renaming into a group that already exists keeps that
-  group's setting. Like the Off switch, it is a setting of this vault and
+  group's setting. Deleting the group, removing its last snippet or rule, moving them out, or
+  uninstalling its package drops the switch. Like the Off switch, it is a setting of this vault and
   is not part of the JSON backup. A group without a name (Ungrouped) has no switch.
 
 ## Commands and settings
