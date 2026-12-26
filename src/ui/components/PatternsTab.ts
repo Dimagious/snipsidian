@@ -32,7 +32,7 @@ import { effectivePrefix, expandsOnType } from "../../store/expansion-mode";
 import { getDict } from "../../store/snippets";
 import { PATTERN_PLACEHOLDER_HINT_TEXT, renderPlaceholderHint } from "../utils/placeholder-hint";
 import { describeTryItStatus, fieldMark, tryItLabel, tryItPieces } from "../utils/pattern-tryit-view";
-import { hasPatternRulesIn } from "../utils/group-utils";
+import { dropEmptyCodeGroups } from "../utils/group-utils";
 import { ConfirmModal } from "./Modals";
 
 /**
@@ -896,11 +896,9 @@ export class PatternsTab {
     private async dropEmptyCodeGroup(group: string): Promise<void> {
         await this.enqueue(async () => {
             const settings = this.plugin.settings;
-            if (!isCodeGroup(settings, group) || hasPatternRulesIn(settings, group)) return;
-            if (Object.keys(settings.snippets).some((k) => splitKey(k).group === group)) return;
             const previous = settings.codeGroups;
-            const next = withCodeGroup(settings, group, false);
-            settings.codeGroups = next;
+            if (!dropEmptyCodeGroups(settings, [group])) return;
+            const next = settings.codeGroups;
             try {
                 await this.plugin.saveSettings();
             } catch (err) {

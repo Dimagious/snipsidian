@@ -82,6 +82,7 @@ export function isInInlineCode(line: string, cursorCh: number): boolean {
             k = closer + 1;
             continue;
         }
+        // Intentional: an unclosed opener followed by a space is prose, not a span being typed.
         // Never closed on this line: inside only while it is still being typed, that is no other run up to the caret
         // and the text right after the opener is not a space ("a `` b" is two stray backticks, "``x" is a span being typed).
         const following = runs[k + 1];

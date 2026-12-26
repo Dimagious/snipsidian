@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The dev kit is `obsidian-plugin-dev-kit` 0.7.0 (was 0.6.0), with the workflow pins moved by `opdk kit upgrade`. The release `main.js` is now wrapped at about 1000 characters per line (same code, about 0.1% larger), so this release's `main.js` differs from the last one in line breaks. `opdk build` now also loads `main.js` as a phone would and rejects a dynamic `import()` of a Node builtin; this plugin passes both.
 
+### Fixed
+
+- **A stray backtick no longer stops expansion for the rest of the line.** Inline code now follows Markdown's backtick pairing, double-backtick spans included, so a lone backtick in prose does not switch Snipsy off after it.
+- **Removing a group's last snippet drops its "In code" switch.** Deleting, bulk deleting or bulk moving the last snippet of a group that expands in code left the switch behind, so a later snippet in a group of that name expanded in code without opting in.
+
 ## [1.11.0] - 2026-11-20
 
 ### Added

@@ -2,7 +2,7 @@ import { App, Notice, ToggleComponent, setIcon } from "obsidian";
 import type SnipSidianPlugin from "../../main";
 import { isCodeGroup, withCodeGroup } from "../../store/code-groups";
 import { splitKey, slugifyGroup } from "../../store/keys";
-import { forgetDeletedGroup, GroupManager, hasPatternRulesIn, renameGroupInSettings } from "../utils/group-utils";
+import { dropEmptyCodeGroups, forgetDeletedGroup, GroupManager, hasPatternRulesIn, renameGroupInSettings } from "../utils/group-utils";
 import { UIStateManager } from "../utils/ui-state";
 import { renderPlaceholderHint } from "../utils/placeholder-hint";
 import { AddSnippetModal, ConfirmModal, FixTriggersModal, GroupPickerModal, TextPromptModal, type SnippetOpResult } from "./Modals";
@@ -323,9 +323,12 @@ export class SnippetsTab {
                 confirmText: "Delete",
                 danger: true,
                 onConfirm: async () => {
+                    const leftGroups = new Set<string>();
                     for (const key of this.uiState.getSelected()) {
+                        leftGroups.add(splitKey(key).group);
                         delete this.plugin.settings.snippets[key];
                     }
+                    dropEmptyCodeGroups(this.plugin.settings, leftGroups);
                     await this.plugin.saveSettings();
                     this.uiState.setSelected(new Set());
                     this.discardEditIfMissing();
@@ -738,6 +741,7 @@ export class SnippetsTab {
                 danger: true,
                 onConfirm: async () => {
                     delete this.plugin.settings.snippets[key];
+                    dropEmptyCodeGroups(this.plugin.settings, [splitKey(key).group]);
                     await this.plugin.saveSettings();
                     if (this.uiState.isEditing(key)) this.uiState.setEditing(null, null);
                     this.uiState.getSelected().delete(key);
@@ -922,6 +926,7 @@ export class SnippetsTab {
             targetGroup,
             keys,
         );
+        if (moved > 0) dropEmptyCodeGroups(this.plugin.settings, keys.map((k) => splitKey(k).group));
         if (moved === 0) {
             new Notice(`Moved 0 item(s)${skipped ? `, skipped ${skipped} (conflicts)` : ""}.`);
             return;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { forgetDeletedGroup, GroupManager, hasPatternRulesIn, renameGroupInSettings, type GroupSettings } from "./group-utils";
+import { dropEmptyCodeGroups, forgetDeletedGroup, GroupManager, hasPatternRulesIn, renameGroupInSettings, type GroupSettings } from "./group-utils";
 
 describe("GroupManager.allGroupsFrom", () => {
     it("uses empty key for ungrouped snippets", () => {
@@ -206,5 +206,30 @@ describe("group helpers with pattern rules (B-265)", () => {
             renameGroupInSettings(settings, "typo", "");
             expect(settings.disabledGroups).toEqual(["x"]);
         });
+    });
+});
+
+describe("dropEmptyCodeGroups (B-168)", () => {
+    const rule = { id: "r", source: "/--$/", replacement: "-", enabled: true, mode: "instant" as const, group: "work" };
+
+    it("drops the switch of a group with no snippets and no rules, and reports it", () => {
+        const s = { snippets: { "keep/a": "1" }, codeGroups: ["gone", "keep"] };
+        expect(dropEmptyCodeGroups(s, ["gone"])).toBe(true);
+        expect(s.codeGroups).toEqual(["keep"]);
+    });
+
+    it("keeps the switch while a snippet or a pattern rule is still filed under the group", () => {
+        const s = { snippets: { "keep/a": "1" }, patterns: [rule], codeGroups: ["keep", "work"] };
+        expect(dropEmptyCodeGroups(s, ["keep", "work"])).toBe(false);
+        expect(s.codeGroups).toEqual(["keep", "work"]);
+    });
+
+    it("ignores groups without a switch and Ungrouped, and touches nothing", () => {
+        const s = { snippets: {}, codeGroups: ["x"] };
+        expect(dropEmptyCodeGroups(s, ["other", ""])).toBe(false);
+        expect(s.codeGroups).toEqual(["x"]);
+        const u: { snippets: Record<string, string>; codeGroups?: string[] } = { snippets: {} };
+        expect(dropEmptyCodeGroups(u, ["gone"])).toBe(false);
+        expect(u.codeGroups).toBeUndefined();
     });
 });

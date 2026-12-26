@@ -74,6 +74,26 @@ export function hasPatternRulesIn(settings: GroupSettings, group: string): boole
 }
 
 /**
+ * B-168: after snippets or pattern rules left `groups`, a group that now holds neither loses its in-code switch, or a
+ * future group of the same name would start out expanding in code (and `codeGroups` would keep the context scan on).
+ * Changes `settings.codeGroups` in memory only (the caller saves); returns whether it did.
+ */
+export function dropEmptyCodeGroups(
+    settings: GroupSettings & { snippets: SnippetMap },
+    groups: Iterable<string>,
+): boolean {
+    let changed = false;
+    const inUse = new Set<string>();
+    for (const k of Object.keys(settings.snippets)) inUse.add(splitKey(k).group);
+    for (const group of groups) {
+        if (!isCodeGroup(settings, group) || inUse.has(group) || hasPatternRulesIn(settings, group)) continue;
+        settings.codeGroups = withCodeGroup(settings, group, false);
+        changed = true;
+    }
+    return changed;
+}
+
+/**
  * A snippet group was deleted. Its slug leaves `disabledGroups` (B-138: a future group of the same name must not
  * inherit a stale off state), unless pattern rules are still filed under it: the rules stay (deleting snippets never
  * deletes rules) and the group stays off, or they would go live again silently (B-265). The same goes for the switch

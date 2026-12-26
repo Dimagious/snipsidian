@@ -912,6 +912,31 @@ describe("SnippetsTab — per-group enable/disable (B-138)", () => {
         expect(plugin.settings.codeGroups).toEqual(["work"]);
     });
 
+    it("[B-168] deleting the last snippet of a group drops its switch; a remaining snippet keeps it", async () => {
+        const deleteRow = async (trigger: string): Promise<void> => {
+            (findRow(trigger)?.querySelector('[aria-label^="Delete snippet"]') as HTMLButtonElement).click();
+            const confirm = Array.from(document.body.querySelectorAll(".modal-button-container button")).find((b) => b.textContent === "Delete") as HTMLButtonElement;
+            confirm.click();
+            await flush();
+        };
+        mountWithCode(["other"], { "other/a": "1", "other/b": "2" });
+        expandGroup("Other");
+        await deleteRow("a");
+        expect(plugin.settings.codeGroups).toEqual(["other"]);
+        await deleteRow("b");
+        expect(plugin.settings.codeGroups).toEqual([]);
+        expect(saves.at(-1)?.codeGroups).toEqual([]);
+    });
+
+    it("[B-168] deleting the last snippet keeps the switch while pattern rules are filed under the group", async () => {
+        mountWithCode(["work"], { "work/a": "1" });
+        expandGroup("Work");
+        (findRow("a")?.querySelector('[aria-label^="Delete snippet"]') as HTMLButtonElement).click();
+        (Array.from(document.body.querySelectorAll(".modal-button-container button")).find((b) => b.textContent === "Delete") as HTMLButtonElement).click();
+        await flush();
+        expect(plugin.settings.codeGroups).toEqual(["work"]);
+    });
+
     it("[B-168] deleting the snippets keeps the switch while pattern rules are filed under the group", async () => {
         mountWithCode(["work"]);
         await deleteGroup("Work");
@@ -1039,6 +1064,37 @@ describe("SnippetsTab — bulk delete + bulk move (B-142)", () => {
         expect(plugin.settings.snippets.a).toBe("1");
         expect(plugin.settings.snippets.c).toBe("3");
         expect(plugin.settings.snippets.b).toBeUndefined();
+    });
+
+    it("[B-168] bulk delete drops the switch of a group it emptied and keeps the others", async () => {
+        const { tab } = mount({ "gone/a": "1", "kept/b": "2", "kept/c": "3" });
+        plugin.settings.codeGroups = ["gone", "kept"];
+        tab.render(root);
+        expandGroup("Gone");
+        expandGroup("Kept");
+        enterSelectionMode();
+        selectRows(["a", "b"]);
+        bulkBarButton("Delete").click();
+        modalConfirmButton("Delete").click();
+        await flush();
+        expect(plugin.settings.codeGroups).toEqual(["kept"]);
+    });
+
+    it("[B-168] bulk move drops the switch of the group it emptied, not the target's", async () => {
+        const { tab } = mount({ "gone/a": "1", "dest/b": "2" });
+        plugin.settings.codeGroups = ["gone", "dest"];
+        tab.render(root);
+        expandGroup("Gone");
+        enterSelectionMode();
+        selectRows(["a"]);
+        bulkBarButton("Move to group").click();
+        const select = document.body.querySelector(".snipsidian-move-form select") as HTMLSelectElement;
+        select.value = "dest";
+        select.dispatchEvent(new Event("change"));
+        modalConfirmButton("Move").click();
+        await flush();
+        expect(plugin.settings.snippets["dest/a"]).toBe("1");
+        expect(plugin.settings.codeGroups).toEqual(["dest"]);
     });
 
     it("cancelling the bulk-delete confirm modal writes nothing", () => {
