@@ -1,4 +1,5 @@
-import { isBadTrigger, isSelectionTrigger, normalizeTrigger } from "../engine/triggers";
+import { isBadTrigger, isCompoundTrigger, normalizeTrigger } from "../engine/triggers";
+import { isSeparator } from "../shared/delimiters";
 import { validatePackageForInstall } from "../services/package-validator";
 import { joinKey, splitKey } from "../store/keys";
 
@@ -16,7 +17,9 @@ import { joinKey, splitKey } from "../store/keys";
  *
  * Only keys whose NAME (the part after the first `/`) has a `:` are "dead",
  * and only when a selection cannot reach them either: `a:b` and `my name`
- * expand when that text is selected (B-257). `$` is out of scope here.
+ * expand when that text is selected (B-257). With `:` taken out of the word
+ * separators (B-258) nothing is dead: `:smile:` is typed whole. `$` is out of
+ * scope here.
  */
 
 /** The user's own keys: `:my name:` may become `my name`. */
@@ -43,7 +46,7 @@ export interface DeadTriggerPlan {
 
 export function isDeadTriggerKey(fullKey: string): boolean {
     const { name } = splitKey(fullKey);
-    return name.includes(":") && !isSelectionTrigger(name);
+    return isSeparator(":") && name.includes(":") && !isCompoundTrigger(name);
 }
 
 /**

@@ -1,4 +1,4 @@
-import { DEFAULT_DELIMITERS, isSeparator } from "../shared/delimiters";
+import { isSeparator, wordDelimiters } from "../shared/delimiters";
 import { isSelectionTrigger } from "./triggers";
 import type { Dict, ExpandInput, TriggerMatch } from "./types";
 
@@ -49,7 +49,7 @@ function findSelected(typed: string, fromCh: number, toCh: number, dict: Dict): 
 export function findTrigger(
   input: ExpandInput,
   dict: Dict,
-  delimiters: string[] = DEFAULT_DELIMITERS
+  delimiters: string[] = wordDelimiters()
 ): TriggerMatch | null {
   const { textBefore, sepCh, lastTyped, prefix } = input;
   if (!delimiters.includes(lastTyped)) return null;

@@ -42,6 +42,25 @@ describe("core/text-snippets-migration (B-254)", () => {
         expect(result.notes[0]).toContain("2 triggers have spaces or separators");
     });
 
+    it("takes over changed word delimiters and says so (B-258)", () => {
+        const result = plan({ snippets_file: "a : b", wordDelimiters: ".-" });
+        expect(result.settings.expansion?.separators).toBe(".-");
+        expect(result.notes).toEqual([expect.stringContaining("(. -)")]);
+        expect(plan({ snippets_file: "a : b" }).notes).toEqual([]);
+    });
+
+    it("counts selection triggers with the taken-over separators (B-258)", () => {
+        const DEFAULT = "$()[]{}<>,.!?;:'\"\\/";
+        const noDot = DEFAULT.replace(".", "");
+        // "." was removed from the set: "e.g." is a plain trigger now, so no note
+        expect(plan({ snippets_file: "e.g. : x", wordDelimiters: noDot }).notes.some((n) => n.includes("spaces or separators"))).toBe(false);
+        // "-" was added: "a-b" holds a separator, counted once
+        const added = plan({ snippets_file: "a-b : x", wordDelimiters: `${DEFAULT}-` });
+        expect(added.notes[0]).toMatch(/^1 trigger has spaces or separators/);
+        // nothing convertible still goes through the same count
+        expect(plan({ snippets_file: "", wordDelimiters: noDot }).notes.some((n) => n.includes("spaces or separators"))).toBe(false);
+    });
+
     it("keeps symbol and emoji triggers, a lone # is reported", () => {
         const result = plan({ snippets_file: "@me : Dmitriy\n50% : half\n\u2764\uFE0F : love\n# : x" });
         expect(result.settings.snippets).toEqual({

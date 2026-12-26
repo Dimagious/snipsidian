@@ -11,6 +11,7 @@
  * lifted out of `isBadTrigger`'s function body in the same change
  * (B-072) since the function runs on the per-keystroke hot path.
  */
+import { isSeparator } from "../shared/delimiters";
 
 /**
  * Normalise a trigger key for storage in Snipsy's settings.
@@ -259,21 +260,37 @@ export function isBadTrigger(key: string): boolean {
 }
 
 /**
- * B-257: a trigger with a space or a separator in it (`best regards`, `e.g.`,
- * `a:b`). Typing cannot fire it, because its first separator already ends the
- * word; it expands when exactly this text is selected and Tab or the command
- * "Expand trigger at cursor" is pressed, as in the Text Snippets plugin.
- * Colons at the ends do not count: `:smile:` is the Espanso spelling of
- * `smile` ({@link normalizeTrigger}).
+ * B-257: a trigger with a space or punctuation in it (`best regards`, `e.g.`,
+ * `a:b`). Colons at the ends do not count: `:smile:` is the Espanso spelling
+ * of `smile` ({@link normalizeTrigger}). What a trigger looks like, not how it
+ * fires: that depends on the separators in effect, {@link isSelectionTrigger}.
  */
-export function isSelectionTrigger(key: string): boolean {
+export function isCompoundTrigger(key: string): boolean {
     return HAS_SEPARATOR_RE.test(key) && normalizeTrigger(key) === key && !isBadTrigger(key);
 }
 
 /**
- * Why a {@link isSelectionTrigger} trigger fails its charset check, or `null` when it passes: it needs at least one
- * word between the separators (`...` and `()` have none), and each word has to pass {@link matchesTriggerCharset}.
- * The text continues a sentence that starts with the trigger.
+ * B-257: a trigger that holds one of the separators in effect. Typing cannot
+ * fire it, because its first separator already ends the word; it expands when
+ * exactly this text is selected and Tab or the command "Expand trigger at
+ * cursor" is pressed, as in the Text Snippets plugin. With the "Word
+ * separators" setting (B-258) `e.g.` can become a typed trigger and `->` one
+ * that needs a selection.
+ */
+export function isSelectionTrigger(key: string): boolean {
+    return isSelectionTriggerWith(key, isSeparator);
+}
+
+/** {@link isSelectionTrigger} for separators that are not the ones in effect yet (the import preview offers a set). */
+export function isSelectionTriggerWith(key: string, isSep: (ch: string) => boolean): boolean {
+    return Array.from(key).some(isSep) && normalizeTrigger(key) === key && !isBadTrigger(key);
+}
+
+/**
+ * Why an {@link isCompoundTrigger} trigger fails its charset check, or `null` when it passes: it needs at least one
+ * word between the default separators (`...` and `()` have none), and each word has to pass
+ * {@link matchesTriggerCharset}. The text continues a sentence that starts with the trigger. The words are cut at
+ * the default separators, not the live ones: what a trigger may contain does not change with the setting.
  */
 export function selectionCharsetProblem(trigger: string, allowUnicode = false): string | null {
     const words = trigger.split(HAS_SEPARATOR_RE).filter((word) => word.length > 0);
@@ -287,6 +304,6 @@ export function selectionCharsetProblem(trigger: string, allowUnicode = false): 
 }
 
 /** {@link selectionCharsetProblem} as a yes or no. */
-export function matchesSelectionCharset(trigger: string, allowUnicode = false): boolean {
+export function matchesCompoundCharset(trigger: string, allowUnicode = false): boolean {
     return selectionCharsetProblem(trigger, allowUnicode) === null;
 }

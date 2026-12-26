@@ -94,3 +94,22 @@ test.describe("[B-255] manual expansion", () => {
         await expect.poll(() => obsidian.editor().text()).toBe("be right back ");
     });
 });
+
+// B-258: the characters that end a word are a setting; it applies without a reload.
+test.describe("[B-258] word separators", () => {
+    test("an added character expands a trigger, a removed one does not and can be part of it", async ({ win, obsidian }) => {
+        await seedSnippets(obsidian, { brb: "be right back", "e.g.": "for example" });
+        await setExpansion(obsidian, { onType: true, onTab: false });
+
+        await obsidian.openSettings("snipsidian");
+        const field = win.locator(".setting-item", { hasText: "Word separators" }).locator("input[type=text]");
+        await field.fill(",-");
+        await obsidian.closeSettings();
+
+        for (const [typed, expected] of [["brb-", "be right back-"], ["brb.", "brb."], ["e.g. ", "for example "]] as const) {
+            await obsidian.editor().clear();
+            await obsidian.editor().type(typed);
+            await expect.poll(() => obsidian.editor().text(), typed).toBe(expected);
+        }
+    });
+});

@@ -1,12 +1,14 @@
+import { DEFAULT_SEPARATORS, readSeparatorsFrom } from "../shared/delimiters";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import {
     BLOCK_MARKER_TRIGGER_RE,
     describeEmojiProblem,
     findInvisibleTriggerChar,
     isBadTrigger,
+    isCompoundTrigger,
     isSelectionTrigger,
+    matchesCompoundCharset,
     HAS_SEPARATOR_RE,
-    matchesSelectionCharset,
     selectionCharsetProblem,
     matchesTriggerCharset,
     normalizeTrigger,
@@ -105,22 +107,32 @@ describe("triggers.isSelectionTrigger (B-257)", () => {
             expect(isSelectionTrigger(no), no).toBe(false);
         }
     });
+    it("follows the separators in effect, the shape of a trigger does not (B-258)", () => {
+        readSeparatorsFrom(() => ">,");
+        try {
+            expect([isSelectionTrigger("e.g."), isCompoundTrigger("e.g.")]).toEqual([false, true]);
+            expect([isSelectionTrigger("->"), isCompoundTrigger("->")]).toEqual([true, false]);
+            expect(isSelectionTrigger("best regards")).toBe(true);
+        } finally {
+            readSeparatorsFrom(() => DEFAULT_SEPARATORS);
+        }
+    });
     it("the charset is checked word by word", () => {
-        expect(matchesSelectionCharset("best regards")).toBe(true);
-        expect(matchesSelectionCharset("с уважением")).toBe(false);
-        expect(matchesSelectionCharset("с уважением 👍", true)).toBe(true);
-        expect(matchesSelectionCharset("a\u200Bb c", true)).toBe(false);
-        expect(matchesSelectionCharset("a `b", true)).toBe(false);
+        expect(matchesCompoundCharset("best regards")).toBe(true);
+        expect(matchesCompoundCharset("с уважением")).toBe(false);
+        expect(matchesCompoundCharset("с уважением 👍", true)).toBe(true);
+        expect(matchesCompoundCharset("a\u200Bb c", true)).toBe(false);
+        expect(matchesCompoundCharset("a `b", true)).toBe(false);
     });
     it("punctuation and spaces alone are no selection trigger: at least one word has to be there", () => {
         for (const bare of [".", "...", "()", "?!", ". .", "(:)"]) {
             expect(isSelectionTrigger(bare), bare).toBe(false);
-            expect(matchesSelectionCharset(bare), bare).toBe(false);
-            expect(matchesSelectionCharset(bare, true), bare).toBe(false);
+            expect(matchesCompoundCharset(bare), bare).toBe(false);
+            expect(matchesCompoundCharset(bare, true), bare).toBe(false);
             expect(selectionCharsetProblem(bare)).toBe("has only spaces and punctuation, no letter, number or symbol");
         }
         expect(isSelectionTrigger("e.g.")).toBe(true);
-        expect(matchesSelectionCharset("(c)")).toBe(true);
+        expect(matchesCompoundCharset("(c)")).toBe(true);
     });
     it("names the first word that fails and what is allowed", () => {
         expect(selectionCharsetProblem("ok с уважением")).toBe(
@@ -136,9 +148,19 @@ describe("triggers.isSelectionTrigger (B-257)", () => {
     });
     it("a colon inside a word is a plain selection trigger that passes the default charset (a:b)", () => {
         expect(isSelectionTrigger("a:b")).toBe(true);
-        expect(matchesSelectionCharset("a:b")).toBe(true);
+        expect(matchesCompoundCharset("a:b")).toBe(true);
     });
-    it("the separator test agrees with the delimiters typing uses, both ways", () => {
+    it("the fixed separator test ties the DEFAULT set, whatever the setting says (B-258)", () => {
+        readSeparatorsFrom(() => "-<");
+        try {
+            for (const ch of DEFAULT_DELIMITERS) expect(HAS_SEPARATOR_RE.test(ch), JSON.stringify(ch)).toBe(true);
+            expect(HAS_SEPARATOR_RE.test("-")).toBe(false);
+        } finally {
+            readSeparatorsFrom(() => DEFAULT_SEPARATORS);
+        }
+    });
+    it("the separator test agrees with the default delimiters typing uses, both ways", () => {
+        readSeparatorsFrom(() => DEFAULT_SEPARATORS);
         for (const d of DEFAULT_DELIMITERS) {
             expect(HAS_SEPARATOR_RE.test(d), JSON.stringify(d)).toBe(true);
             expect(isSeparator(d), JSON.stringify(d)).toBe(true);

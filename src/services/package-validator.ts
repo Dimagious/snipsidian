@@ -6,7 +6,7 @@ import {
   TRIGGER_CHARSET_DESCRIPTION,
   TRIGGER_CHARSET_RE,
   TRIGGER_CHARSET_UNICODE_DESCRIPTION,
-  isSelectionTrigger,
+  isCompoundTrigger,
   isWordlessTrigger,
   RESERVED_TRIGGER,
   RESERVED_TRIGGER_MESSAGE,
@@ -433,7 +433,7 @@ export interface InstallValidationOptions {
  *  trigger an older Snipsy rejects fails the whole pack there.
  *
  *  `options.allowSelectionTriggers` lets a trigger hold spaces and separators
- *  (`isSelectionTrigger`, B-257); each of its words has to pass the charset.
+ *  (`isCompoundTrigger`, B-257); each of its words has to pass the charset.
  *  Off for packs: their triggers are for typing, and an older Snipsy would
  *  refuse the whole pack.
  *
@@ -501,7 +501,7 @@ export function validatePackageForInstall(
       errors.push(`Trigger "${trigger}" is not allowed: ${RESERVED_TRIGGER_MESSAGE}`);
       continue;
     }
-    if (options.allowSelectionTriggers === true && (isSelectionTrigger(trigger) || isWordlessTrigger(trigger))) {
+    if (options.allowSelectionTriggers === true && (isCompoundTrigger(trigger) || isWordlessTrigger(trigger))) {
       const problem = selectionCharsetProblem(trigger, allowUnicode);
       if (problem !== null) {
         errors.push(`Trigger "${truncate(trigger)}" ${problem}`);

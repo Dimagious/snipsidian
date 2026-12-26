@@ -400,6 +400,10 @@ describe("textSnippetsDataToSnippets: skips", () => {
         expect(found.notes).toEqual([note(3)]);
         expect(withSelectionNotes(found.notes, ["a b", "plain"])).toEqual([note(1)]);
         expect(withSelectionNotes(found.notes, ["plain"])).toEqual([]);
+        // counted with another set: `a-b` needs a selection once `-` ends a word, `a b` always does
+        expect(withSelectionNotes([], ["a-b", "plain"])).toEqual([]);
+        expect(withSelectionNotes([], ["a-b", "plain"], "-")).toEqual([note(1)]);
+        expect(withSelectionNotes([], ["e.g.", "a b"], "-")).toEqual([note(1)]);
         expect(withSelectionNotes(["own word separators", ...found.notes], ["a b", "c d"])).toEqual([note(2), "own word separators"]);
     });
 
@@ -660,30 +664,40 @@ describe("textSnippetsDataToSnippets: Unicode triggers", () => {
     });
 });
 
-describe("textSnippetsDataToSnippets: word delimiters note", () => {
+describe("textSnippetsDataToSnippets: word delimiters (B-258)", () => {
     const DEFAULT = "$()[]{}<>,.!?;:'\"\\/";
+    const separators = (extra: Record<string, unknown>): string | undefined =>
+        textSnippetsDataToSnippets(data("a : b", extra)).separators;
 
-    it("adds no note when wordDelimiters is absent", () => {
-        expect(textSnippetsDataToSnippets(data("a : b")).notes).toEqual([]);
+    it("offers nothing when they are absent, not a string, or the defaults in any order", () => {
+        expect(separators({})).toBeUndefined();
+        expect(separators({ wordDelimiters: 5 })).toBeUndefined();
+        expect(separators({ wordDelimiters: DEFAULT })).toBeUndefined();
+        expect(separators({ wordDelimiters: ` ${Array.from(DEFAULT).reverse().join("")}` })).toBeUndefined();
     });
 
-    it("adds no note for the default delimiters", () => {
-        expect(textSnippetsDataToSnippets(data("a : b", { wordDelimiters: DEFAULT })).notes).toEqual([]);
+    it("hands over a changed set, usable characters only; an empty one too", () => {
+        expect(separators({ wordDelimiters: " .,-a" })).toBe(".,-");
+        expect(separators({ wordDelimiters: "" })).toBe("");
     });
+});
 
-    it("adds no note for a non-string value", () => {
-        expect(textSnippetsDataToSnippets(data("a : b", { wordDelimiters: 5 })).notes).toEqual([]);
+describe("textSnippetsDataToSnippets: the extra defaults of Text Snippets are always dropped (B-258)", () => {
+    const DEFAULT = "$()[]{}<>,.!?;:'\"\\/";
+    const separators = (wordDelimiters: string): string | undefined =>
+        textSnippetsDataToSnippets(data("a : b", { wordDelimiters })).separators;
+
+    it("keeps `-` added to the defaults without `$ < > \\ /`, so `->`, `=>` and `<=` still type", () => {
+        expect(separators(`${DEFAULT}-`)).toBe("()[]{},.!?;:'\"-");
+        expect(separators(`${DEFAULT}-`)).not.toMatch(/[<>$\\/]/);
     });
-
-    it("adds one note, naming Snipsy's separators, when they differ", () => {
-        const r = textSnippetsDataToSnippets(data("a : b", { wordDelimiters: " .,-" }));
-        expect(r.notes).toHaveLength(1);
-        expect(r.notes[0]).toContain("own word separators");
-        expect(r.notes[0]).toContain(". , ! ? ;");
+    it("a set that is Snipsy's default after the extras are dropped is not offered", () => {
+        expect(separators(".,!?;:()[]{}'\"")).toBeUndefined();
+        expect(separators(`<>${DEFAULT}`)).toBeUndefined();
     });
-
-    it("adds the note for an empty custom value too", () => {
-        expect(textSnippetsDataToSnippets(data("a : b", { wordDelimiters: "" })).notes).toHaveLength(1);
+    it("a removed default stays removed, and the extras go from a set without them too", () => {
+        expect(separators("$<>.,")).toBe(".,");
+        expect(separators("$<>\\/")).toBe("");
     });
 });
 

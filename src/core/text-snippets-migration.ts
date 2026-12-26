@@ -2,6 +2,7 @@ import { planGroupedImport } from "./install-plan";
 import { validatePackageForInstall } from "../services/package-validator";
 import { joinKey } from "../store/keys";
 import { textSnippetsExpansion } from "../store/migrations";
+import { describeSeparators } from "./word-separators";
 import {
     TEXT_SNIPPETS_GROUP_SLUG,
     textSnippetsDataToSnippets,
@@ -51,6 +52,12 @@ export function planTextSnippetsMigration(
         return failed(err instanceof Error ? err.message : String(err));
     }
 
+    // B-258: taken over without asking, as the whole library came from there.
+    const notes = [...parsed.notes];
+    if (expansion.separators !== undefined) {
+        notes.push(`Your word delimiters are kept as word separators (${describeSeparators(expansion.separators)}); you can edit them in general settings`);
+    }
+
     // S-009: the same gate as the import UI, with ONE reasoned exception
     // (S-010 precedent): the 500-snippet COUNT cap is lifted. This is the
     // user's own library, converted once on load; refusing it would strand
@@ -76,7 +83,7 @@ export function planTextSnippetsMigration(
     // Nothing convertible (an empty file, or only skipped records): the
     // validator rejects an empty package, but this is a valid, empty library.
     if (acceptedEntries.length === 0) {
-        return { settings: { snippets: {}, expansion }, ok: true, importedCount: 0, skipped, warnings, notes: withSelectionNotes(parsed.notes, []) };
+        return { settings: { snippets: {}, expansion }, ok: true, importedCount: 0, skipped, warnings, notes: withSelectionNotes(notes, [], expansion.separators) };
     }
 
     // The store is empty here, so no cross-group collisions are possible.
@@ -100,6 +107,6 @@ export function planTextSnippetsMigration(
         importedCount: Object.keys(snippets).length,
         skipped,
         warnings,
-        notes: withSelectionNotes(parsed.notes, Object.keys(plan.importable)),
+        notes: withSelectionNotes(notes, Object.keys(plan.importable), expansion.separators),
     };
 }
