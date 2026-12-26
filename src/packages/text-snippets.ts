@@ -15,8 +15,12 @@ import {
     findInvisibleTriggerChar,
     isBadTrigger,
     isCompoundTrigger,
+    isWordlessTrigger,
+    WORDLESS_TRIGGER_MESSAGE,
     isSelectionTrigger,
-    matchesCompoundCharset,
+    RESERVED_TRIGGER,
+    RESERVED_TRIGGER_MESSAGE,
+    selectionCharsetProblem,
     matchesTriggerCharset,
     normalizeTrigger,
 } from "../engine/triggers";
@@ -251,13 +255,16 @@ function triggerProblem(trigger: string): string | null {
     if (trigger.length > MAX_TRIGGER_LEN) return `trigger is longer than ${MAX_TRIGGER_LEN} characters`;
     if (SINGLE_STRUCTURAL_TRIGGER_RE.test(trigger)) return `trigger not allowed: ${SINGLE_STRUCTURAL_TRIGGER_MESSAGE}`;
     if (BLOCK_MARKER_TRIGGER_RE.test(trigger)) return `trigger not allowed: ${BLOCK_MARKER_TRIGGER_MESSAGE}`;
+    if (trigger === RESERVED_TRIGGER) return `trigger ${RESERVED_TRIGGER_MESSAGE}`;
+    if (isWordlessTrigger(trigger)) return `trigger ${WORDLESS_TRIGGER_MESSAGE}`;
     if (isBadTrigger(trigger)) return "trigger contains /, \\, $, a tab or a special space, which Snipsy can't use";
     const invisible = findInvisibleTriggerChar(trigger);
     if (invisible) return `trigger contains an invisible character (${invisible})`;
     const emojiProblem = describeEmojiProblem(trigger);
     if (emojiProblem) return emojiProblem;
     if (isCompoundTrigger(trigger)) {
-        return matchesCompoundCharset(trigger, true) ? null : "trigger contains characters Snipsy can't use";
+        const problem = selectionCharsetProblem(trigger, true);
+        return problem === null ? null : `trigger ${problem}`;
     }
     if (!matchesTriggerCharset(trigger, true)) return `trigger can only contain ${TRIGGER_CHARSET_UNICODE_DESCRIPTION}`;
     return null;
@@ -280,13 +287,24 @@ export function sameCharacters(a: string, b: string): boolean {
     return a.length === b.length && Array.from(a).every((ch) => b.includes(ch));
 }
 
+const SELECTION_NOTE_RE = /^\d+ triggers? (?:has|have) spaces or separators: /;
+
 /** B-257: these came across but typing will not expand them, so say how to. */
 function selectionNotes(triggers: Iterable<string>): string[] {
     const count = Array.from(triggers).filter(isSelectionTrigger).length;
     if (count === 0) return [];
     return [
-        `${count} trigger${count === 1 ? " has" : "s have"} spaces or separators: select the text and run "Expand trigger at cursor", or press Tab with Expand on Tab on`,
+        `${count} trigger${count === 1 ? " has" : "s have"} spaces or separators: select the text and run "Expand trigger at cursor", or press Tab with "Expand on Tab" on`,
     ];
+}
+
+/**
+ * The parser counts the phrase triggers it found; a later step can drop some (a trigger another group already
+ * holds, one the install gate refuses). Replaces that count in `notes` with one over the triggers that are
+ * really imported, so the note never promises more than was written.
+ */
+export function withSelectionNotes(notes: readonly string[], imported: Iterable<string>): string[] {
+    return [...selectionNotes(imported), ...notes.filter((note) => !SELECTION_NOTE_RE.test(note))];
 }
 
 function preview(record: string): string {

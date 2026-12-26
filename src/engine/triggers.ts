@@ -236,13 +236,29 @@ export const TRIGGER_CHARSET_UNICODE_DESCRIPTION =
  *  exported without a group, it would take the rules' place. */
 export const RESERVED_TRIGGER = "snipsy patterns";
 
-export function isBadTrigger(key: string): boolean {
+/** Why `snipsy patterns` is refused, for the places that show a reason. */
+export const RESERVED_TRIGGER_MESSAGE = `"${RESERVED_TRIGGER}" is reserved for the JSON backup`;
+
+/** The space and the default separators, whatever the "Word separators" setting says: what a trigger may look like
+ *  does not depend on it. */
+export const HAS_SEPARATOR_RE = /[\s.,!?;:()[\]{}"']/;
+
+/** `...`, `()` or `?!`: separators only, so no word could ever be typed or selected as the trigger. */
+export function isWordlessTrigger(key: string): boolean {
+    return HAS_SEPARATOR_RE.test(key) && key.split(HAS_SEPARATOR_RE).every((word) => word.length === 0);
+}
+
+/** Completes "trigger ..." or "Invalid trigger: it ...". */
+export const WORDLESS_TRIGGER_MESSAGE = "has only spaces and punctuation, no letter, number or symbol";
+
+function isBadTriggerShape(key: string): boolean {
     if (key.length === 0 || key !== key.trim() || key === RESERVED_TRIGGER) return true;
     return FORBIDDEN_CHARS_RE.test(key) || SINGLE_STRUCTURAL_TRIGGER_RE.test(key);
 }
 
-/** The space and the default separators: not in the charset of a one-word trigger. */
-const NOT_IN_WORD_RE = /[\s.,!?;:()[\]{}"']/;
+export function isBadTrigger(key: string): boolean {
+    return isBadTriggerShape(key) || isWordlessTrigger(key);
+}
 
 /**
  * B-257: a trigger with a space or punctuation in it (`best regards`, `e.g.`,
@@ -251,7 +267,7 @@ const NOT_IN_WORD_RE = /[\s.,!?;:()[\]{}"']/;
  * fires: that depends on the separators in effect, {@link isSelectionTrigger}.
  */
 export function isCompoundTrigger(key: string): boolean {
-    return NOT_IN_WORD_RE.test(key) && normalizeTrigger(key) === key && !isBadTrigger(key);
+    return HAS_SEPARATOR_RE.test(key) && normalizeTrigger(key) === key && !isBadTrigger(key);
 }
 
 /**
@@ -266,10 +282,23 @@ export function isSelectionTrigger(key: string): boolean {
     return Array.from(key).some(isSeparator) && normalizeTrigger(key) === key && !isBadTrigger(key);
 }
 
-/** {@link matchesTriggerCharset} for an {@link isCompoundTrigger} trigger: each of its words has to pass. */
-export function matchesCompoundCharset(trigger: string, allowUnicode = false): boolean {
-    return trigger
-        .split(NOT_IN_WORD_RE)
-        .filter((word) => word.length > 0)
-        .every((word) => matchesTriggerCharset(word, allowUnicode));
+/**
+ * Why an {@link isCompoundTrigger} trigger fails its charset check, or `null` when it passes: it needs at least one
+ * word between the separators (`...` and `()` have none), and each word has to pass {@link matchesTriggerCharset}.
+ * The text continues a sentence that starts with the trigger.
+ */
+export function selectionCharsetProblem(trigger: string, allowUnicode = false): string | null {
+    const words = trigger.split(HAS_SEPARATOR_RE).filter((word) => word.length > 0);
+    if (words.length === 0) return WORDLESS_TRIGGER_MESSAGE;
+    const bad = words.find((word) => !matchesTriggerCharset(word, allowUnicode));
+    if (bad === undefined) return null;
+    const shown = bad.length > 20 ? `${bad.slice(0, 20)}…` : bad;
+    return `has the word "${shown}", which can only contain ${
+        allowUnicode ? TRIGGER_CHARSET_UNICODE_DESCRIPTION : TRIGGER_CHARSET_DESCRIPTION
+    }`;
+}
+
+/** {@link selectionCharsetProblem} as a yes or no. */
+export function matchesSelectionCharset(trigger: string, allowUnicode = false): boolean {
+    return selectionCharsetProblem(trigger, allowUnicode) === null;
 }

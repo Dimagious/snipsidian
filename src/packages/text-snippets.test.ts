@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { textSnippetsDataToSnippets } from "./text-snippets";
+import { textSnippetsDataToSnippets, withSelectionNotes } from "./text-snippets";
+import { RESERVED_TRIGGER_MESSAGE, TRIGGER_CHARSET_UNICODE_DESCRIPTION } from "../engine/triggers";
 import { codeRanges, countTabstops } from "../engine/placeholders";
 
 /** Build a data.json text from a raw `snippets_file` plus overrides. */
@@ -378,9 +379,28 @@ describe("textSnippetsDataToSnippets: skips", () => {
         expect(r.snippets).toEqual({});
         expect(r.skipped.map((s) => s.reason)).toEqual([
             "trigger contains an invisible character (U+200B)",
-            "trigger contains characters Snipsy can't use",
+            `trigger has the word "\`b", which can only contain ${TRIGGER_CHARSET_UNICODE_DESCRIPTION}`,
             "trigger is longer than 50 characters",
         ]);
+    });
+
+    it("names the reserved trigger and a phrase made of punctuation only", () => {
+        const r = textSnippetsDataToSnippets(data("snipsy patterns : 1\n... : 2\n() : 3\n(c) : 4"));
+        expect(r.snippets).toEqual({ "(c)": "4" });
+        expect(r.skipped).toEqual([
+            { trigger: "snipsy patterns", reason: `trigger ${RESERVED_TRIGGER_MESSAGE}` },
+            { trigger: "...", reason: "trigger has only spaces and punctuation, no letter, number or symbol" },
+            { trigger: "()", reason: "trigger has only spaces and punctuation, no letter, number or symbol" },
+        ]);
+    });
+
+    it("the note on phrase triggers counts the ones that are really imported", () => {
+        const note = (n: number): string => `${n} trigger${n === 1 ? " has" : "s have"} spaces or separators: select the text and run "Expand trigger at cursor", or press Tab with "Expand on Tab" on`;
+        const found = textSnippetsDataToSnippets(data("a b : 1\nc d : 2\ne f : 3"));
+        expect(found.notes).toEqual([note(3)]);
+        expect(withSelectionNotes(found.notes, ["a b", "plain"])).toEqual([note(1)]);
+        expect(withSelectionNotes(found.notes, ["plain"])).toEqual([]);
+        expect(withSelectionNotes(["own word separators", ...found.notes], ["a b", "c d"])).toEqual([note(2), "own word separators"]);
     });
 
     it("skips a lone structural symbol but accepts multi-char symbol triggers", () => {

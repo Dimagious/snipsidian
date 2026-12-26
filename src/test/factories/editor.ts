@@ -28,6 +28,9 @@ export class MockEditor {
      *  selection anchors because Snipsy doesn't depend on anchor
      *  positions, only on `getSelection()` returning the text. */
     selection: string = "";
+    /** The other end of the selection when the caret (`cursor`, the head) is not at its end: set it before the
+     *  caret for a backward selection. Left `null`, the selection ends at the cursor. */
+    anchor: CursorPos | null = null;
 
     constructor(text: string = "") {
         this.lines = text.split("\n");
@@ -42,6 +45,13 @@ export class MockEditor {
         // the cursor on a single line (same assumption as
         // `replaceSelection`), so `"from"` is that many characters back.
         // Every other mode returns the cursor itself.
+        if (this.anchor && this.selection) {
+            const before = this.anchor.line < this.cursor.line || (this.anchor.line === this.cursor.line && this.anchor.ch <= this.cursor.ch);
+            if (mode === "anchor") return { ...this.anchor };
+            if (mode === "from") return { ...(before ? this.anchor : this.cursor) };
+            if (mode === "to") return { ...(before ? this.cursor : this.anchor) };
+            return { ...this.cursor };
+        }
         if (mode === "from" && this.selection) {
             return { line: this.cursor.line, ch: this.cursor.ch - this.selection.length };
         }
