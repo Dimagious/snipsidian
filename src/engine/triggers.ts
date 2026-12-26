@@ -55,10 +55,11 @@ export const TRIGGER_CHARSET_RE = /^[a-zA-Z0-9:_<>=+~*^|&-]+$/;
  * `прив`, `δ`, `café`, `日付`, `@me`, `#t`, `50%`, `€` and `→` survive. That is
  * Unicode letters, combining marks (nonspacing and spacing, not enclosing),
  * numbers, punctuation and symbols, minus `FORBIDDEN_CHARS_RE` and minus the
- * backtick: an open backtick is inline code, where a trigger never expands.
+ * backtick: an unpaired one opens inline code, where
+ * nothing expands (a paired `x` could fire, but the import skips every backtick).
  * Whitespace, format characters (zero-width joiner/space, bidi overrides
  * `\p{Cf}`), controls and private-use stay out. {@link matchesTriggerCharset}
- * pairs it with {@link EMOJI_SEQUENCE_RE}, {@link TRIGGER_INVISIBLE_RE} and
+ * pairs it with the emoji sequence rule, {@link TRIGGER_INVISIBLE_RE} and
  * {@link TRIGGER_LEADING_MARK_RE}: some letters, marks and symbols draw nothing.
  */
 export const TRIGGER_CHARSET_UNICODE_RE =
@@ -72,14 +73,71 @@ export const TRIGGER_CHARSET_UNICODE_RE =
  * heart on fire). Those code points are allowed here and nowhere else: a
  * joiner or a selector next to a letter still makes a trigger that looks like
  * another one. Flags of countries are pairs of ordinary symbols and need no rule.
+ *
+ * A pictograph is an assigned code point that has the Extended_Pictographic
+ * property: that property also covers the reserved, still unassigned ranges
+ * (U+1FC00 and the like), which are not emoji and stay refused. Built on first
+ * use, not at load: if an old WebView does not know these Unicode properties,
+ * the plugin must still load ({@link emojiPatterns}).
  */
-const EMOJI_SEQUENCE_RE =
-    /[0-9#*]\uFE0F\u20E3|\u{1F3F4}\u{E0067}\u{E0062}(?:\u{E0065}\u{E006E}\u{E0067}|\u{E0073}\u{E0063}\u{E0074}|\u{E0077}\u{E006C}\u{E0073})\u{E007F}|\p{Extended_Pictographic}(?:\uFE0E|\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0E|\uFE0F|\p{Emoji_Modifier})?)*/gu;
+const PICTOGRAPH_SOURCE = "(?!\\p{Cn})\\p{Extended_Pictographic}";
+const PICTOGRAPH_UNIT_SOURCE = `${PICTOGRAPH_SOURCE}(?:\\uFE0E|\\uFE0F|\\p{Emoji_Modifier})?`;
+const EMOJI_SEQUENCE_SOURCE =
+    "[0-9#*]\\uFE0F\\u20E3|\\u{1F3F4}\\u{E0067}\\u{E0062}(?:\\u{E0065}\\u{E006E}\\u{E0067}|\\u{E0073}\\u{E0063}\\u{E0074}|\\u{E0077}\\u{E006C}\\u{E0073})\\u{E007F}|" +
+    `${PICTOGRAPH_UNIT_SOURCE}(?:\\u200D${PICTOGRAPH_UNIT_SOURCE})*`;
+
+/** `undefined`: not built yet. `null`: this engine cannot build it. */
+let emojiSequenceRe: RegExp | null | undefined;
+
+/** The emoji pattern, or null when the engine does not know the Unicode
+ *  properties it needs. Logged once; the callers then treat a trigger as
+ *  having no emoji: plain symbol emoji still pass as symbols, and sequences
+ *  with joiners or selectors are skipped as invisible characters. */
+function emojiPatterns(): RegExp | null {
+    if (emojiSequenceRe !== undefined) return emojiSequenceRe;
+    try {
+        emojiSequenceRe = new RegExp(EMOJI_SEQUENCE_SOURCE, "gu");
+    } catch (err) {
+        emojiSequenceRe = null;
+        console.error("[snipsy] emoji triggers are limited: this Obsidian cannot read Unicode emoji properties", err);
+    }
+    return emojiSequenceRe;
+}
+
+/** Forget the built pattern (tests only). */
+export function resetEmojiPatternsForTests(): void {
+    emojiSequenceRe = undefined;
+}
 
 /** `trigger` with every whole emoji replaced by a plain letter, so the checks
  *  below see only the code points outside emoji. */
 function withoutEmoji(trigger: string): string {
-    return trigger.replace(EMOJI_SEQUENCE_RE, "x");
+    const re = emojiPatterns();
+    return re ? trigger.replace(re, "x") : trigger;
+}
+
+/** True when a combining mark follows a whole emoji: it would stick to the
+ *  placeholder letter {@link withoutEmoji} leaves, and the pair would pass. */
+function hasMarkAfterEmoji(trigger: string): boolean {
+    const re = emojiPatterns();
+    if (!re) return false;
+    for (const m of trigger.matchAll(re)) {
+        if (/^\p{M}/u.test(trigger.slice(m.index + m[0].length))) return true;
+    }
+    return false;
+}
+
+/** A keycap (digit, `#` or `*` plus U+20E3) without U+FE0F between them. */
+const BARE_KEYCAP_RE = /[0-9#*]\u20E3/;
+
+/** The specific reason a trigger is refused because of how an emoji is
+ *  written, or null when emoji are not the problem. */
+export function describeEmojiProblem(trigger: string): string | null {
+    if (BARE_KEYCAP_RE.test(trigger)) {
+        return "trigger has a keycap without the variation selector U+FE0F, so it is not a whole emoji";
+    }
+    if (hasMarkAfterEmoji(trigger)) return "trigger has a combining mark right after an emoji";
+    return null;
 }
 
 /** Code points that render as nothing yet pass the letter/mark classes:
@@ -106,7 +164,7 @@ const TRIGGER_FORMAT_RE = /\p{Cf}/u;
 
 /** The first invisible code point in `trigger` as `U+XXXX`, or null. Covers
  *  {@link TRIGGER_INVISIBLE_RE}, the ZWNJ/ZWJ joiners and any `\p{Cf}` code point,
- *  except the ones that are part of an emoji ({@link EMOJI_SEQUENCE_RE}). */
+ *  except the ones that are part of an emoji (the emoji sequence rule). */
 export function findInvisibleTriggerChar(trigger: string): string | null {
     const plain = withoutEmoji(trigger);
     const m = TRIGGER_INVISIBLE_RE.exec(plain) ??
@@ -125,7 +183,8 @@ export function matchesTriggerCharset(trigger: string, allowUnicode = false): bo
     return (
         TRIGGER_CHARSET_UNICODE_RE.test(plain) &&
         !TRIGGER_INVISIBLE_RE.test(plain) &&
-        !TRIGGER_LEADING_MARK_RE.test(plain)
+        !TRIGGER_LEADING_MARK_RE.test(plain) &&
+        !hasMarkAfterEmoji(trigger)
     );
 }
 

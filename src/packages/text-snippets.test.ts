@@ -542,6 +542,15 @@ describe("textSnippetsDataToSnippets: Unicode triggers", () => {
         expect(r.snippets).toEqual(Object.fromEntries(triggers.map((t, i) => [t, `r${i}`])));
     });
 
+    it.each([
+        ["a keycap without U+FE0F", "1\u20E3", "trigger has a keycap without the variation selector U+FE0F, so it is not a whole emoji"],
+        ["a combining mark after an emoji", "\u{1F600}\u0301", "trigger has a combining mark right after an emoji"],
+    ])("names the problem for %s", (_name, trigger, reason) => {
+        const r = textSnippetsDataToSnippets(data(`${trigger} : x\nok : y`));
+        expect(r.snippets).toEqual({ ok: "y" });
+        expect(r.skipped).toEqual([{ trigger, reason }]);
+    });
+
     it.each(["#", "##", "######", "%%"])("skips the block marker %s and says what it would rewrite", (trigger) => {
         const r = textSnippetsDataToSnippets(data(`${trigger} : x\nok : y`));
         expect(r.snippets).toEqual({ ok: "y" });
