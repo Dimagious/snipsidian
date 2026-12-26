@@ -238,13 +238,25 @@ export const RESERVED_TRIGGER = "snipsy patterns";
 /** Why `snipsy patterns` is refused, for the places that show a reason. */
 export const RESERVED_TRIGGER_MESSAGE = `"${RESERVED_TRIGGER}" is reserved for the JSON backup`;
 
-export function isBadTrigger(key: string): boolean {
+/** A space or any other separator: typing one ends the word, so a trigger that holds one is never typed. */
+export const HAS_SEPARATOR_RE = /[\s.,!?;:()[\]{}"']/;
+
+/** `...`, `()` or `?!`: separators only, so no word could ever be typed or selected as the trigger. */
+export function isWordlessTrigger(key: string): boolean {
+    return HAS_SEPARATOR_RE.test(key) && key.split(HAS_SEPARATOR_RE).every((word) => word.length === 0);
+}
+
+/** Completes "trigger ..." or "Invalid trigger: it ...". */
+export const WORDLESS_TRIGGER_MESSAGE = "has only spaces and punctuation, no letter, number or symbol";
+
+function isBadTriggerShape(key: string): boolean {
     if (key.length === 0 || key !== key.trim() || key === RESERVED_TRIGGER) return true;
     return FORBIDDEN_CHARS_RE.test(key) || SINGLE_STRUCTURAL_TRIGGER_RE.test(key);
 }
 
-/** A space or any other separator: typing one ends the word, so a trigger that holds one is never typed. */
-export const HAS_SEPARATOR_RE = /[\s.,!?;:()[\]{}"']/;
+export function isBadTrigger(key: string): boolean {
+    return isBadTriggerShape(key) || isWordlessTrigger(key);
+}
 
 /**
  * B-257: a trigger with a space or a separator in it (`best regards`, `e.g.`,
@@ -255,7 +267,7 @@ export const HAS_SEPARATOR_RE = /[\s.,!?;:()[\]{}"']/;
  * `smile` ({@link normalizeTrigger}).
  */
 export function isSelectionTrigger(key: string): boolean {
-    return HAS_SEPARATOR_RE.test(key) && normalizeTrigger(key) === key && !isBadTrigger(key);
+    return HAS_SEPARATOR_RE.test(key) && normalizeTrigger(key) === key && !isBadTriggerShape(key);
 }
 
 /**
@@ -265,7 +277,7 @@ export function isSelectionTrigger(key: string): boolean {
  */
 export function selectionCharsetProblem(trigger: string, allowUnicode = false): string | null {
     const words = trigger.split(HAS_SEPARATOR_RE).filter((word) => word.length > 0);
-    if (words.length === 0) return "has only spaces and punctuation, no letter, number or symbol";
+    if (words.length === 0) return WORDLESS_TRIGGER_MESSAGE;
     const bad = words.find((word) => !matchesTriggerCharset(word, allowUnicode));
     if (bad === undefined) return null;
     const shown = bad.length > 20 ? `${bad.slice(0, 20)}…` : bad;

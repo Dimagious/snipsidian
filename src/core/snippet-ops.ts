@@ -24,6 +24,8 @@ import { joinKey, splitKey, slugifyGroup } from "../store/keys";
 import {
     normalizeTrigger,
     isBadTrigger,
+    isWordlessTrigger,
+    WORDLESS_TRIGGER_MESSAGE,
     RESERVED_TRIGGER,
     RESERVED_TRIGGER_MESSAGE,
     SINGLE_STRUCTURAL_TRIGGER_MESSAGE,
@@ -51,6 +53,7 @@ function invalidTriggerReason(trigger: string): string {
     if (SINGLE_STRUCTURAL_TRIGGER_RE.test(trigger)) {
         return `Invalid trigger: ${SINGLE_STRUCTURAL_TRIGGER_MESSAGE}`;
     }
+    if (isWordlessTrigger(trigger)) return `Invalid trigger: it ${WORDLESS_TRIGGER_MESSAGE}`;
     return "Invalid trigger: empty, or contains /, \\, $, a tab or a special space";
 }
 

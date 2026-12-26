@@ -395,7 +395,7 @@ describe("textSnippetsDataToSnippets: skips", () => {
     });
 
     it("the note on phrase triggers counts the ones that are really imported", () => {
-        const note = (n: number): string => `${n} trigger${n === 1 ? " has" : "s have"} spaces or separators: select the text and run "Expand trigger at cursor", or press Tab with Expand on Tab on`;
+        const note = (n: number): string => `${n} trigger${n === 1 ? " has" : "s have"} spaces or separators: select the text and run "Expand trigger at cursor", or press Tab with "Expand on Tab" on`;
         const found = textSnippetsDataToSnippets(data("a b : 1\nc d : 2\ne f : 3"));
         expect(found.notes).toEqual([note(3)]);
         expect(withSelectionNotes(found.notes, ["a b", "plain"])).toEqual([note(1)]);

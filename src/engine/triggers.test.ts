@@ -62,6 +62,7 @@ describe("triggers.isBadTrigger", () => {
         expect(isBadTrigger("$x")).toBe(true);    // placeholder syntax
     });
     it("accepts spaces and separators inside: such a trigger expands from a selection (B-257)", () => {
+        for (const bad of ["...", "()", "?!", ", ."]) expect(isBadTrigger(bad), bad).toBe(true);
         for (const ok of ["a b", "a.b", "a:b", "e.g.", "- >", "(c)"]) expect(isBadTrigger(ok), ok).toBe(false);
     });
     it("accepts simple word-like triggers (latin or unicode letters)", () => {

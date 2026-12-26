@@ -221,3 +221,15 @@ describe("filterImportKeys / computeImportDiff trigger checks (B-177)", () => {
         expect(diff.removed.map((r) => r.key)).toEqual(["old"]);
     });
 });
+
+describe("filterImportKeys: triggers with no word (B-257)", () => {
+    it.each(["...", "()", "?!", "g/..."])("rejects %s with the no-word reason", (k) => {
+        const { accepted, rejected } = filterImportKeys({ [k]: "x" });
+        expect(accepted).toEqual({});
+        expect(rejected[0]?.reason).toBe("trigger has only spaces and punctuation, no letter, number or symbol");
+    });
+
+    it.each(["e.g.", "(c)", "a b"])("accepts %s", (k) => {
+        expect(filterImportKeys({ [k]: "x" }).accepted).toEqual({ [k]: "x" });
+    });
+});

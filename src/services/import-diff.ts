@@ -14,6 +14,8 @@ import {
     SINGLE_STRUCTURAL_TRIGGER_MESSAGE,
     SINGLE_STRUCTURAL_TRIGGER_RE,
     isBadTrigger,
+    isWordlessTrigger,
+    WORDLESS_TRIGGER_MESSAGE,
     RESERVED_TRIGGER,
     RESERVED_TRIGGER_MESSAGE,
     normalizeTrigger,
@@ -72,6 +74,7 @@ export function importKeyRejection(key: string, value: string): string | null {
     }
     if (SINGLE_STRUCTURAL_TRIGGER_RE.test(name)) return SINGLE_STRUCTURAL_TRIGGER_MESSAGE;
     if (name === RESERVED_TRIGGER) return RESERVED_TRIGGER_MESSAGE;
+    if (isWordlessTrigger(name)) return `trigger ${WORDLESS_TRIGGER_MESSAGE}`;
     if (isBadTrigger(name)) {
         return "trigger contains /, \\, $, a tab or a special space, which Snipsy can't use";
     }

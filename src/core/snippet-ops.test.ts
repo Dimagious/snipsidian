@@ -359,3 +359,21 @@ describe("snippet-ops.planEditSnippet replacement cap (S-013, B-179)", () => {
         expect(planEditSnippet("a", { triggerName: "b", replacement: "x".repeat(10001) }, settings).ok).toBe(false);
     });
 });
+
+describe("snippet-ops: triggers with no word (B-257)", () => {
+    it.each(["...", "()", "?!", "  "])("planAddSnippet refuses %j with the no-word reason", (t) => {
+        const plan = planAddSnippet({ trigger: t, replacement: "x", group: "" }, withSnippets({}));
+        expect(plan.ok).toBe(false);
+        if (!plan.ok && t.trim() !== "") expect(plan.reason).toBe("Invalid trigger: it has only spaces and punctuation, no letter, number or symbol");
+    });
+
+    it("planEditSnippet refuses renaming a snippet to ...", () => {
+        const plan = planEditSnippet("a", { triggerName: "...", replacement: "x" }, withSnippets({ a: "y" }));
+        expect(plan.ok).toBe(false);
+        if (!plan.ok) expect(plan.reason).toContain("has only spaces and punctuation");
+    });
+
+    it.each(["e.g.", "(c)", "a b"])("still accepts %j", (t) => {
+        expect(planAddSnippet({ trigger: t, replacement: "x", group: "" }, withSnippets({})).ok).toBe(true);
+    });
+});
