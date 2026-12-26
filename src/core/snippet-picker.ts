@@ -95,11 +95,11 @@ export class SnippetPickerService implements SnippetPickerAPI {
             cursorIdx = cursorMatch;
         }
 
-        // Find $1, $2, ... $n (tabstops)
-        const tabstopRegex = /\$(\d+)/g;
+        // Find $1, $2, ... $n and {{tab:1}} (tabstops)
+        const tabstopRegex = /\$(\d+)|\{\{tab:([1-9]\d?)\}\}/g;
         let match;
         while ((match = tabstopRegex.exec(text)) !== null) {
-            const tabstopNum = parseInt(match[1] || "0", 10);
+            const tabstopNum = parseInt(match[1] ?? match[2] ?? "0", 10);
             if (!tabstops.includes(tabstopNum)) {
                 tabstops.push(tabstopNum);
             }

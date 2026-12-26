@@ -5,6 +5,7 @@ import {
     fieldMarker,
     mapTabstops,
     orderFieldHits,
+    FIELD_MARKER_SOURCE,
     prepareTabstops,
     scanMarkers,
     substituteVariables,
@@ -803,7 +804,7 @@ export async function wrapSelectionWithSnippet(
     // re-scanned), so it is inserted verbatim (`$2`, `$&`, `$date`, even a
     // marker lookalike), and every offset below counts its length.
     const walk = new RegExp(
-        `${SELECTION_SLOT}|${CURSOR_SENTINEL}` + (withFields ? "|\\uE002(?<field>[1-9])\\uE003" : "") + (verbatim.length > 0 ? "|\\uE005(?<verb>\\d+)\\uE005" : ""),
+        `${SELECTION_SLOT}|${CURSOR_SENTINEL}` + (withFields ? `|${FIELD_MARKER_SOURCE}` : "") + (verbatim.length > 0 ? "|\\uE005(?<verb>\\d+)\\uE005" : ""),
         "g",
     );
     let finalText = "";

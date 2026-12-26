@@ -61,6 +61,15 @@ describe("SnippetPickerModal — host class (B-189)", () => {
     });
 });
 
+describe("SnippetPickerModal: tab stops in the preview", () => {
+    it("highlights $N and {{tab:N}} whole, and keeps the text as written", () => {
+        const { modal } = mount({ snippets: [makeSnippet({ trigger: ":f", replacement: "`f({{tab:1}})` $2 $10" })] });
+        const marks = Array.from(modal.contentEl.querySelectorAll(".snippet-highlight-tabstop"), (el) => el.textContent);
+        expect(marks).toEqual(["{{tab:1}}", "$2", "$10"]);
+        expect(modal.contentEl.querySelector(".snippet-preview-text-container")?.textContent).toBe("`f({{tab:1}})` $2 $10");
+    });
+});
+
 describe("SnippetPickerModal — title differentiates Insert vs Wrap (U-002)", () => {
     it("renders 'Insert snippet' when there is no editor selection", () => {
         const { modal } = mount({

@@ -193,6 +193,11 @@ describe("SnippetPickerService", () => {
             expect(result.tabstops).toEqual([1, 2]);
         });
 
+        it("should find the {{tab:N}} spelling too, each number once", () => {
+            const result = service.preview({ id: "t", folder: "t", trigger: "t", replacement: "`{{tab:10}}` a{{tab:1}}b $1 $2" });
+            expect(result.tabstops).toEqual([1, 2, 10]);
+        });
+
         it("should sort tabstops numerically", () => {
             const snippet: SnippetItem = {
                 id: "test",

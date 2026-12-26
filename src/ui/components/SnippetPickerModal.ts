@@ -341,17 +341,13 @@ export class SnippetPickerModal extends Modal {
             }
 
             if (preview.tabstops && preview.tabstops.length > 0) {
-                for (const tabstop of preview.tabstops) {
-                    const regex = new RegExp(`\\$${tabstop}`, 'g');
-                    let match;
-                    while ((match = regex.exec(text)) !== null) {
-                        markers.push({
-                            index: match.index,
-                            length: match[0].length,
-                            type: 'tabstop',
-                            text: match[0],
-                        });
-                    }
+                for (const match of text.matchAll(/\$\d+|\{\{tab:[1-9]\d?\}\}/g)) {
+                    markers.push({
+                        index: match.index ?? 0,
+                        length: match[0].length,
+                        type: 'tabstop',
+                        text: match[0],
+                    });
                 }
             }
 
