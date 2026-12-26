@@ -198,6 +198,15 @@ describe("textSnippetsDataToSnippets: markers", () => {
         expect(prepareTabstops(r.snippets.one ?? "")).toEqual({ text: "$| ab", fields: false });
     });
 
+    it("a literal `{{tab:N}}` makes a second field, so a literal `$|` drops nothing and does not warn", () => {
+        const r = textSnippetsDataToSnippets(data("b : x {{tab:5}} $| $tb$"));
+        expect(r.snippets).toEqual({ b: "x {{tab:5}} $| $1" });
+        expect(r.warnings.map((w) => w.message)).toEqual([
+            '"{{tab:5}}" in the text becomes a Tab stop in Snipsy',
+        ]);
+        expect(prepareTabstops(r.snippets.b ?? "").fields).toBe(true);
+    });
+
     it("a literal `$|` with two stops keeps both fields and does not warn", () => {
         const r = textSnippetsDataToSnippets(data("two : $| a$tb$b $tb$"));
         expect(r.snippets).toEqual({ two: "$| a{{tab:1}}b $2" });

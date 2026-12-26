@@ -487,7 +487,10 @@ them, see [Fields](#fields-tab-stops)). Your custom marker symbols are honored. 
 appears twice, the later one wins, like it does there, and the plugin's default sample snippet is
 skipped. A few small deviations are deliberate: a second `$end$` is removed (the original left it as
 text), every `$pst$` is replaced, triggers are trimmed and a leading or trailing `:` is stripped, text after
-a second ` : ` is kept, and a snippet with `$end$` and tab stops ends at `$end$` after the last field. The preview warns about a literal `{{tab:N}}` in a record (Snipsy reads it as a field) and about a literal `$|` next to a single `$tb$` (the cursor goes to `$|` and the stop is dropped), and skips a record made only of tab stops or cursor markers.
+a second ` : ` is kept, and a snippet with `$end$` and tab stops ends at `$end$` after the last field.
+The preview warns about a literal `{{tab:N}}` in a record (Snipsy reads it as a field) and about a
+literal `$|` anywhere in a record with one `$tb$` and no `$end$` (the cursor goes to `$|` and the
+stop is dropped), and skips a record made only of tab stops or cursor markers.
 A tab stop in fenced code or inline code, glued to a letter, digit or backslash, or past the ninth is
 written `{{tab:N}}` (`a$tb$b$tb$c` becomes `a{{tab:1}}b{{tab:2}}c`), so every stop comes across. With a
 single tab stop and `$end$` the caret starts at the stop, as it did there, and Tab goes on to `$end$`.

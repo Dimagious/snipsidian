@@ -4,7 +4,7 @@
 // Pure: no Obsidian imports, no I/O. The caller reads the file; this
 // module only turns its text into snippets plus honest skip/warning
 // reports, mirroring `espanso.ts` (B-139).
-import { MAX_TABSTOP, codeRanges, escapeLiteralTabstops, explicitTabstop, findExplicitTabstop, mapTabstops } from "../engine/placeholders";
+import { MAX_TABSTOP, codeRanges, countTabstops, escapeLiteralTabstops, explicitTabstop, findExplicitTabstop, mapTabstops } from "../engine/placeholders";
 import {
     SINGLE_STRUCTURAL_TRIGGER_MESSAGE,
     SINGLE_STRUCTURAL_TRIGGER_RE,
@@ -184,10 +184,6 @@ function translateReplacement(
     const endIsField = oneStop && endSeen;
     // A lone field is only the caret, and `$|` says that in fewer characters.
     const loneStop = oneStop && !endSeen && !translated.includes("$|");
-    // A literal `$|` wins over one field when the snippet is inserted, so the stop would be dropped.
-    if (oneStop && !endSeen && !loneStop) {
-        warnings.push("literal $| in the text: Snipsy puts the cursor there and drops the one tab stop");
-    }
     const ranges = codeRanges(translated);
     let r = 0;
     const spell = (n: number, at: number): string => {
@@ -207,6 +203,11 @@ function translateReplacement(
         overflow = true;
         return "";
     });
+    // A literal `$|` wins over one field when the snippet is inserted, so the stop would be dropped.
+    // A literal `{{tab:N}}` makes a second field, and then the fields are kept.
+    if (oneStop && !endSeen && !loneStop && countTabstops(text) < 2) {
+        warnings.push("literal $| in the text: Snipsy puts the cursor there and drops the one tab stop");
+    }
     if (overflow) warnings.push(`more than ${MAX_TABSTOP} tab stops, the extra ones removed`);
     if (extraEnd) warnings.push("extra cursor markers removed, only the first is kept");
     return { text, warnings };
