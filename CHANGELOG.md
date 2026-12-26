@@ -7,22 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Removed
-
-- The code for a build under the Text Snippets plugin id (`text-snippets-obsidian`), prepared for an ID takeover that the Obsidian team declined. The "Run snippet replacement" command alias and the first-install defaults of that build (no snippets seeded, Tab on, typing off) go with it. The Text Snippets import on the Packages page and the conversion of a Text Snippets `data.json` stay, as does the Expand while typing and Expand on Tab choice in General.
-
 ### Added
 
-- **A group can expand in code and math** (B-168). Snipsy stays quiet inside fenced code, inline code and math, and still does by default. The new code button on a group's header (Snippets page; the rule menu on the Patterns page) lets that group's snippets and pattern rules expand there too: as you type, on Tab and with "Expand trigger at cursor". The group then shows an "In code" flair. In inline code and math a backtick or `$` ends a word like a space does, so `` `sig `` and `$al` expand right after it. Placeholders, the cursor and fields work as anywhere else. YAML frontmatter stays quiet for every group. Renaming a group keeps the switch (renaming into a group that already exists keeps that group's setting) and deleting it drops it. The Text Snippets import offers the switch in its preview, because that plugin expanded everywhere (the first-run conversion of its settings does not turn it on). Stored as `codeGroups` in `data.json`; an older Snipsy ignores it and stays quiet in code. Not covered yet: Enter after a trigger on an indented code line does not expand (B-271); a space, punctuation or Tab does.
+- **A group can expand in code and math** (B-168). Snipsy stays quiet inside fenced code, inline code and math, and still does by default. The new code button on a group's header (Snippets page; the rule menu on the Patterns page) lets that group's snippets and pattern rules expand there too: as you type, on Tab and with "Expand trigger at cursor". The group then shows an "In code" flair. In inline code and math a backtick or `$` ends a word like a space does, so `` `sig `` and `$al` expand right after it. Placeholders, the cursor and fields work as anywhere else. YAML frontmatter stays quiet for every group. Renaming a group keeps the switch (renaming into a group that already exists keeps that group's setting); deleting a group, removing its last snippet or rule, moving it out, or uninstalling its package drops the switch. The Text Snippets import offers the switch in its preview, because that plugin expanded everywhere (the first-run conversion of its settings does not turn it on). Stored as `codeGroups` in `data.json`; an older Snipsy ignores it and stays quiet in code. Not covered yet: Enter after a trigger on an indented code line does not expand (B-271); a space, punctuation or Tab does.
 
 ### Changed
 
 - The dev kit is `obsidian-plugin-dev-kit` 0.7.0 (was 0.6.0), with the workflow pins moved by `opdk kit upgrade`. The release `main.js` is now wrapped at about 1000 characters per line (same code, about 0.1% larger), so this release's `main.js` differs from the last one in line breaks. `opdk build` now also loads `main.js` as a phone would and rejects a dynamic `import()` of a Node builtin; this plugin passes both.
 
+### Removed
+
+- The code for a build under the Text Snippets plugin id (`text-snippets-obsidian`), prepared for an ID takeover that the Obsidian team declined. The "Run snippet replacement" command alias and the first-install defaults of that build (no snippets seeded, Tab on, typing off) go with it. The Text Snippets import on the Packages page and the conversion of a Text Snippets `data.json` stay, as does the Expand while typing and Expand on Tab choice in General.
+
 ### Fixed
 
 - **A stray backtick no longer stops expansion for the rest of the line.** Inline code now follows Markdown's backtick pairing, double-backtick spans included, so a lone backtick in prose does not switch Snipsy off after it.
-- **Removing a group's last snippet drops its "In code" switch.** Deleting, bulk deleting or bulk moving the last snippet of a group that expands in code left the switch behind, so a later snippet in a group of that name expanded in code without opting in.
 
 ## [1.11.0] - 2026-11-20
 
