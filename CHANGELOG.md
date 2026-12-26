@@ -11,14 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Tab stops inside code and right next to text: `{{tab:1}}` to `{{tab:99}}`.** A bare `$1` in a code block or inline code of a snippet stays text (it is an argument in a shell script), and so does one before a letter or digit (`$1x`, `$1.50`), which left no way to put a stop there. `{{tab:N}}` is the same field and works everywhere: `` `git commit -m "{{tab:1}}"` ``, `img{{tab:2}}x`. It shares one order with `$1`..`$9` and works in typed expansions, on Tab, in the picker (over a selection the first one takes the selected text) and in pattern rules, where `{{1}}` is still the capture. A snippet you saved with a literal `{{tab:N}}` in its text now has a field there; every other snippet reads as before. An older Snipsy inserts `{{tab:1}}` as text, so update every device that shares the vault.
 
+### Changed
+
+- **Text Snippets import keeps every tab stop.** Stops in fenced or inline code, glued to text (`a$tb$b$tb$c`) or past the ninth used to be removed with a warning; now they come across as `{{tab:N}}` fields. A snippet with one `$tb$` and an `$end$` now starts at the stop, as it did in Text Snippets, and Tab goes on to the end. If you already imported, run the import again and choose Overwrite for the snippets the preview lists. A Text Snippets record with a literal `{{tab:N}}` in its text is imported with a warning, since Snipsy reads it as a field. So is one with a literal `$|` and a single `$tb$`: Snipsy puts the cursor at `$|` and drops the stop. A record made only of stops or cursor markers is skipped with a reason. An Espanso match with a literal `{{tab:1}}` in its text is skipped with a reason.
+- The dev kit is `obsidian-plugin-dev-kit` 0.7.0 (was 0.6.0), with the workflow pins moved by `opdk kit upgrade`. The release `main.js` is now wrapped at about 1000 characters per line (same code, about 0.1% larger), so this release's `main.js` differs from the last one in line breaks. `opdk build` now also loads `main.js` as a phone would and rejects a dynamic `import()` of a Node builtin; this plugin passes both.
+
 ### Removed
 
 - The code for a build under the Text Snippets plugin id (`text-snippets-obsidian`), prepared for an ID takeover that the Obsidian team declined. The "Run snippet replacement" command alias and the first-install defaults of that build (no snippets seeded, Tab on, typing off) go with it. The Text Snippets import on the Packages page and the conversion of a Text Snippets `data.json` stay, as does the Expand while typing and Expand on Tab choice in General.
-
-### Changed
-
-- **Text Snippets import keeps every tab stop.** Stops in fenced or inline code, glued to text (`a$tb$b$tb$c`) or past the ninth used to be removed with a warning; now they come across as `{{tab:N}}` fields. A snippet with one `$tb$` and an `$end$` now starts at the stop, as it did in Text Snippets, and Tab goes on to the end. If you already imported, run the import again and choose Overwrite for the snippets the preview lists. A Text Snippets record with a literal `{{tab:N}}` in its text is imported with a warning, since Snipsy reads it as a field. A record made only of stops is skipped with a reason. An Espanso match with a literal `{{tab:1}}` in its text is skipped with a reason.
-- The dev kit is `obsidian-plugin-dev-kit` 0.7.0 (was 0.6.0), with the workflow pins moved by `opdk kit upgrade`. The release `main.js` is now wrapped at about 1000 characters per line (same code, about 0.1% larger), so this release's `main.js` differs from the last one in line breaks. `opdk build` now also loads `main.js` as a phone would and rejects a dynamic `import()` of a Node builtin; this plugin passes both.
 
 ## [1.11.0] - 2026-11-20
 

@@ -184,6 +184,10 @@ function translateReplacement(
     const endIsField = oneStop && endSeen;
     // A lone field is only the caret, and `$|` says that in fewer characters.
     const loneStop = oneStop && !endSeen && !translated.includes("$|");
+    // A literal `$|` wins over one field when the snippet is inserted, so the stop would be dropped.
+    if (oneStop && !endSeen && !loneStop) {
+        warnings.push("literal $| in the text: Snipsy puts the cursor there and drops the one tab stop");
+    }
     const ranges = codeRanges(translated);
     let r = 0;
     const spell = (n: number, at: number): string => {
@@ -327,7 +331,7 @@ export function textSnippetsDataToSnippets(jsonText: string): TextSnippetsImport
         }
         // Only cursor markers and stops (`$N` or `{{tab:N}}`) insert nothing; the engine decides what a stop is.
         if (mapTabstops(text, () => "").split("$|").join("").length === 0) {
-            skipped.push({ trigger, reason: "only tab stops, nothing to insert" });
+            skipped.push({ trigger, reason: "only tab stops or cursor markers, nothing to insert" });
             continue;
         }
         if (text.length > INSTALL_MAX_REPLACEMENT_LEN) {

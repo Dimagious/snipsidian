@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { textSnippetsDataToSnippets } from "./text-snippets";
-import { applyPlaceholders, countTabstops } from "../engine/placeholders";
+import { applyPlaceholders, countTabstops, prepareTabstops } from "../engine/placeholders";
 
 /** Build a data.json text from a raw `snippets_file` plus overrides. */
 function data(file: string, extra: Record<string, unknown> = {}): string {
@@ -188,9 +188,20 @@ describe("textSnippetsDataToSnippets: markers", () => {
         expect(r.warnings).toEqual([]);
     });
 
-    it("a lone glued stop next to a literal `$|` keeps its own field, not a second `$|`", () => {
+    it("one stop next to a literal `$|`: Snipsy keeps the `$|` caret and drops the stop, so the import warns", () => {
         const r = textSnippetsDataToSnippets(data("one : $| a$tb$b"));
         expect(r.snippets).toEqual({ one: "$| a{{tab:1}}b" });
+        expect(r.warnings).toEqual([
+            { trigger: "one", message: "literal $| in the text: Snipsy puts the cursor there and drops the one tab stop" },
+        ]);
+        // What insert does with it: one stop and a `$|` is the caret, the stop is gone.
+        expect(prepareTabstops(r.snippets.one ?? "")).toEqual({ text: "$| ab", fields: false });
+    });
+
+    it("a literal `$|` with two stops keeps both fields and does not warn", () => {
+        const r = textSnippetsDataToSnippets(data("two : $| a$tb$b $tb$"));
+        expect(r.snippets).toEqual({ two: "$| a{{tab:1}}b $2" });
+        expect(r.warnings).toEqual([]);
     });
 
     it("custom stop markers glued to text are fields (x##y##z)", () => {
@@ -232,8 +243,24 @@ describe("textSnippetsDataToSnippets: markers", () => {
             const lone = stops.length === 1 && end !== undefined;
             expect(got.fields, record).toEqual(lone ? [...stops, end] : stops);
             expect(got.finalDelta, record).toBe(lone ? undefined : end);
-            expect(imported.warnings.filter((w) => !w.message.startsWith("literal")), record).toEqual([]);
+            expect(imported.warnings.filter((w) => !w.message.startsWith("literal $1 to $9 escaped")), record).toEqual([]);
         }
+    });
+
+    it("a literal {{tab:N}} in the text is kept and warned about", () => {
+        const r = textSnippetsDataToSnippets(data("lit : see {{tab:1}} here"));
+        expect(r.snippets).toEqual({ lit: "see {{tab:1}} here" });
+        expect(r.warnings).toEqual([
+            { trigger: "lit", message: '"{{tab:1}}" in the text becomes a Tab stop in Snipsy' },
+        ]);
+    });
+
+    it("a literal {{tab:1}} and a stop marker share one number: the text is kept and the warning says why", () => {
+        const r = textSnippetsDataToSnippets(data("a : x {{tab:1}} $tb$ y $tb$"));
+        expect(r.snippets).toEqual({ a: "x {{tab:1}} $1 y $2" });
+        expect(r.warnings).toEqual([
+            { trigger: "a", message: '"{{tab:1}}" in the text becomes a Tab stop in Snipsy' },
+        ]);
     });
 
     it("a literal $5 next to stop markers is escaped, not turned into a field", () => {
@@ -396,8 +423,25 @@ describe("textSnippetsDataToSnippets: skips", () => {
         expect(r.skipped.map((s) => s.reason)).toEqual([
             "empty trigger",
             "empty replacement",
-            "only tab stops, nothing to insert",
+            "only tab stops or cursor markers, nothing to insert",
         ]);
+    });
+
+    it("skips records that hold only stops or cursor markers, however they are written", () => {
+        const r = textSnippetsDataToSnippets(data([
+            `ten : ${"$tb$".repeat(10)}`,
+            "lit : {{tab:1}}{{tab:2}}",
+            "end : $end$",
+            "mix : $tb$$end$$tb$",
+            "keep : $tb$x",
+        ].join("\n")));
+        expect(r.snippets).toEqual({ keep: "$|x" });
+        expect(r.skipped).toEqual(
+            ["ten", "lit", "end", "mix"].map((trigger) => ({
+                trigger,
+                reason: "only tab stops or cursor markers, nothing to insert",
+            })),
+        );
     });
 
     it("skips a replacement over the install limit", () => {
