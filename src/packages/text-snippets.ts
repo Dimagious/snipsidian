@@ -6,9 +6,12 @@
 // reports, mirroring `espanso.ts` (B-139).
 import { codeRanges, escapeLiteralTabstops } from "../engine/placeholders";
 import {
+    BLOCK_MARKER_TRIGGER_MESSAGE,
+    BLOCK_MARKER_TRIGGER_RE,
     SINGLE_STRUCTURAL_TRIGGER_MESSAGE,
     SINGLE_STRUCTURAL_TRIGGER_RE,
     TRIGGER_CHARSET_UNICODE_DESCRIPTION,
+    describeEmojiProblem,
     findInvisibleTriggerChar,
     isBadTrigger,
     matchesTriggerCharset,
@@ -235,15 +238,18 @@ function translateReplacement(
 
 /** Returns a skip reason when Snipsy can't take this trigger, else null.
  *  Mirrors what `validatePackageForInstall` rejects per trigger with
- *  `allowUnicodeLetters` on (the import opts in), so one
+ *  `allowUnicode` on (the import opts in), so one
  *  bad trigger is reported here instead of failing the whole import. */
 function triggerProblem(trigger: string): string | null {
     if (trigger.length === 0) return "empty trigger";
     if (trigger.length > MAX_TRIGGER_LEN) return `trigger is longer than ${MAX_TRIGGER_LEN} characters`;
     if (SINGLE_STRUCTURAL_TRIGGER_RE.test(trigger)) return `trigger not allowed: ${SINGLE_STRUCTURAL_TRIGGER_MESSAGE}`;
+    if (BLOCK_MARKER_TRIGGER_RE.test(trigger)) return `trigger not allowed: ${BLOCK_MARKER_TRIGGER_MESSAGE}`;
     if (isBadTrigger(trigger)) return "trigger contains spaces, separators or characters Snipsy can't use";
     const invisible = findInvisibleTriggerChar(trigger);
     if (invisible) return `trigger contains an invisible character (${invisible})`;
+    const emojiProblem = describeEmojiProblem(trigger);
+    if (emojiProblem) return emojiProblem;
     if (!matchesTriggerCharset(trigger, true)) return `trigger can only contain ${TRIGGER_CHARSET_UNICODE_DESCRIPTION}`;
     return null;
 }

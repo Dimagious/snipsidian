@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Text Snippets import keeps triggers with symbols and emoji.** `@me`, `#t`, `50%`, `€`, `→`, `😀` used to be skipped by the import and by the first-run conversion of a Text Snippets `data.json`, although the same triggers worked when added by hand. Now they come across as written, with every kind of emoji: `❤️` (variation selector), skin tones, joined ones such as `👨‍👩‍👧`, country flags, keycaps. An invisible character is still refused everywhere else in a trigger, and three blank symbols (U+2800, U+FFFC, U+1D159) join that list. Still skipped and named: triggers with spaces, `/`, `\`, `$`, a backtick or a separator, and `#` to `######` and `%%`, which would rewrite headings and Obsidian comments as you type, a keycap without U+FE0F and an emoji followed by a combining mark (each named in the preview), and unassigned code points that only look like emoji. If an old Obsidian cannot read Unicode emoji properties, the plugin still loads, plain symbol emoji such as `😀` still work, and every emoji that needs an invisible code point (`❤️`, keycaps, joined emoji, the flags of England, Scotland and Wales) is skipped. A new emoji on its own that an old device does not know yet is skipped with its code point named. Community packs and the Espanso import keep the ASCII set, and what you can add by hand or restore from a JSON backup is unchanged. Snipsy 1.11 expands the new triggers too, so a vault synced to a device that has not updated keeps working.
+
 ### Removed
 
 - The code for a build under the Text Snippets plugin id (`text-snippets-obsidian`), prepared for an ID takeover that the Obsidian team declined. The "Run snippet replacement" command alias and the first-install defaults of that build (no snippets seeded, Tab on, typing off) go with it. The Text Snippets import on the Packages page and the conversion of a Text Snippets `data.json` stay, as does the Expand while typing and Expand on Tab choice in General.
