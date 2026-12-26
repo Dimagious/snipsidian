@@ -112,13 +112,14 @@ describe("triggers.isSelectionTrigger (B-257)", () => {
         expect(matchesSelectionCharset("a\u200Bb c", true)).toBe(false);
         expect(matchesSelectionCharset("a `b", true)).toBe(false);
     });
-    it("punctuation and spaces alone are no trigger: at least one word has to be there", () => {
+    it("punctuation and spaces alone are no selection trigger: at least one word has to be there", () => {
         for (const bare of [".", "...", "()", "?!", ". .", "(:)"]) {
-            expect(isSelectionTrigger(bare), bare).toBe(true);
+            expect(isSelectionTrigger(bare), bare).toBe(false);
             expect(matchesSelectionCharset(bare), bare).toBe(false);
             expect(matchesSelectionCharset(bare, true), bare).toBe(false);
             expect(selectionCharsetProblem(bare)).toBe("has only spaces and punctuation, no letter, number or symbol");
         }
+        expect(isSelectionTrigger("e.g.")).toBe(true);
         expect(matchesSelectionCharset("(c)")).toBe(true);
     });
     it("names the first word that fails and what is allowed", () => {

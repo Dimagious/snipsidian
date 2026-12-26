@@ -502,6 +502,12 @@ describe("computeTriggerHint", () => {
         }
     });
 
+    it("B-257: a wordless trigger gets no selection hint, saving refuses it", () => {
+        for (const raw of ["...", "?!", "()"]) {
+            expect(computeTriggerHint(raw), raw).not.toBe(SELECTION_TRIGGER_HINT);
+        }
+    });
+
     it("B-257: the hint quotes the setting name as the settings do", () => {
         expect(SELECTION_TRIGGER_HINT).toContain('press Tab if "Expand on Tab" is on');
     });

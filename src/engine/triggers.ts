@@ -267,7 +267,7 @@ export function isBadTrigger(key: string): boolean {
  * `smile` ({@link normalizeTrigger}).
  */
 export function isSelectionTrigger(key: string): boolean {
-    return HAS_SEPARATOR_RE.test(key) && normalizeTrigger(key) === key && !isBadTriggerShape(key);
+    return HAS_SEPARATOR_RE.test(key) && normalizeTrigger(key) === key && !isBadTrigger(key);
 }
 
 /**

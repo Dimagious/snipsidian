@@ -7,6 +7,7 @@ import {
   TRIGGER_CHARSET_RE,
   TRIGGER_CHARSET_UNICODE_DESCRIPTION,
   isSelectionTrigger,
+  isWordlessTrigger,
   RESERVED_TRIGGER,
   RESERVED_TRIGGER_MESSAGE,
   selectionCharsetProblem,
@@ -500,7 +501,7 @@ export function validatePackageForInstall(
       errors.push(`Trigger "${trigger}" is not allowed: ${RESERVED_TRIGGER_MESSAGE}`);
       continue;
     }
-    if (options.allowSelectionTriggers === true && isSelectionTrigger(trigger)) {
+    if (options.allowSelectionTriggers === true && (isSelectionTrigger(trigger) || isWordlessTrigger(trigger))) {
       const problem = selectionCharsetProblem(trigger, allowUnicode);
       if (problem !== null) {
         errors.push(`Trigger "${truncate(trigger)}" ${problem}`);
