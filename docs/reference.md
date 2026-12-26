@@ -108,11 +108,12 @@ Save, and `sig` followed by a space is your signature in every note.
 
 ### Trigger characters
 
-A trigger can hold letters, digits, `_`, a leading `:`, and the symbols `- < > = + ~ * ^ | &`, so
-`->`, `<=` or `--` work as triggers. Spaces, the separators listed above, `/`, `\` and `$` are not
-allowed. A trigger still has to stand on its own: `--` expands on `--·` but not inside `---`.
+A trigger can hold letters of any language, digits, `_`, a leading `:`, emoji and symbols, so `->`, `<=`,
+`--`, `@me`, `#t`, `50%` or `😀` work as triggers. Spaces, the separators listed above, `/`, `\` and `$` are not
+allowed. Community packs are stricter: ASCII letters, digits, `_`, `:` and `- < > = + ~ * ^ | &` only. A trigger still has to stand on its own: `--` expands on `--·` but not inside `---`.
 A single `-`, `+`, `*`, `>` or `|` is not allowed either, since it would rewrite Markdown lists, quotes
-and tables.
+and tables. A trigger made only of `#` signs, or `%%`, is allowed, but it would fire on your headings and
+comments, so better avoid it.
 
 ### Placeholders
 
@@ -498,10 +499,14 @@ A literal `$1`..`$9` in a snippet that also has tab stops is escaped (`\$5`) and
 stays text. If you imported before Snipsy had `{{tab:N}}`, stops in code or next to text were dropped then:
 run the import again and choose **Overwrite** for the snippets it lists as conflicts.
 Triggers in any language are kept (`прив`, `δ`, `café`, `日付`), normalised so an accent typed in the
-editor matches whichever way the keyboard composes it. Triggers with spaces, `/`, `$`, emoji, other
-symbols (besides `< > = + ~ * ^ | &`) or other characters Snipsy does not allow are skipped and named. That includes triggers with
-an invisible character (a joiner such as ZWNJ U+200C or ZWJ U+200D, as in Persian `می‌خواهم` or Indic
-conjuncts, a soft hyphen, a zero-width space); the reason names the character.
+editor matches whichever way the keyboard composes it. Symbols and emoji are kept too (`@me`, `#t`, `50%`, `€`,
+`😀`, `❤️`, `👨‍👩‍👧`), and an emoji has to be typed the way it was saved: `❤` without its color is another
+character. Triggers with spaces, `/`, `\`, `$`, a backtick or one of Snipsy's separators are skipped and named. So are
+`#` to `######` and `%%`, which would rewrite headings and comments as you type, and triggers with
+an invisible character outside an emoji (a joiner such as ZWNJ U+200C or ZWJ U+200D, as in Persian `می‌خواهم` or Indic
+conjuncts, a soft hyphen, a zero-width space); the reason names the character. A keycap without its U+FE0F
+and an emoji followed by a combining mark are skipped with their own reason, and so is an emoji newer than
+the device's Unicode tables (the reason gives its code point).
 Snipsy ends a word at its own fixed separators (space, Tab, Enter, `. , ! ? ; : ( ) [ ] { } " '`; the
 ideographic space U+3000 does not count), so a trigger expands only after one of them, and it must start at the line start or right after a
 separator. CJK or Arabic punctuation such as `。` or `،` does not end a trigger, same as for

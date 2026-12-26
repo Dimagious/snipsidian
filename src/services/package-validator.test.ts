@@ -1052,9 +1052,9 @@ describe("package-validator", () => {
     });
   });
 
-  describe("validatePackageForInstall: allowUnicodeLetters (Text Snippets import)", () => {
+  describe("validatePackageForInstall: allowUnicode (Text Snippets import)", () => {
     const pkg = (trigger: string) => ({ label: "g", snippets: { [trigger]: "x" } });
-    const opt = { allowUnicodeLetters: true };
+    const opt = { allowUnicode: true };
 
     it("default call still rejects a Cyrillic trigger (community packs stay ASCII)", () => {
       const r = validatePackageForInstall(pkg("прив"));
@@ -1063,7 +1063,7 @@ describe("package-validator", () => {
     });
 
     it("an explicit false behaves like the default", () => {
-      expect(validatePackageForInstall(pkg("прив"), { allowUnicodeLetters: false }).isValid).toBe(false);
+      expect(validatePackageForInstall(pkg("прив"), { allowUnicode: false }).isValid).toBe(false);
     });
 
     it.each(["прив", "δ", "café", "日付", "cafe\u0301", ":прив", "a-б", "٣x"])(
@@ -1073,8 +1073,22 @@ describe("package-validator", () => {
       },
     );
 
+    it.each(["@me", "#t", "50%", "\u{1F600}", "\u2764\uFE0F", "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}", "€", "→"])(
+      "accepts %s with the opt-in, community packs still refuse it",
+      (t) => {
+        expect(validatePackageForInstall(pkg(t), opt).isValid).toBe(true);
+        expect(validatePackageForInstall(pkg(t)).isValid).toBe(false);
+      },
+    );
+
+    it.each(["#", "###", "%%"])("refuses the block marker %s with the opt-in, and says why", (t) => {
+      const r = validatePackageForInstall(pkg(t), opt);
+      expect(r.isValid).toBe(false);
+      expect(r.errors[0]).toContain("Markdown headings");
+    });
+
     it.each([
-      ["emoji", "x\u{1F600}"],
+      ["backtick", "`x"],
       ["zero-width joiner", "a\u200Db"],
       ["zero-width space", "a\u200Bb"],
       ["bidi override", "a\u202Eb"],
@@ -1116,7 +1130,7 @@ describe("package-validator", () => {
     });
 
     it("the error for a rejected trigger names the wider charset", () => {
-      const r = validatePackageForInstall(pkg("x\u{1F600}"), opt);
+      const r = validatePackageForInstall(pkg("a.b"), opt);
       expect(r.errors[0]).toContain("letters of any language");
     });
   });

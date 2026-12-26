@@ -51,25 +51,121 @@ export const TRIGGER_CHARSET_RE = /^[a-zA-Z0-9:_<>=+~*^|&-]+$/;
 
 /**
  * Wider allowlist for the Text Snippets import only (opt-in, never used by
- * community packs): the ASCII set plus Unicode letters, combining marks
- * (nonspacing and spacing, not enclosing) and numbers, so `прив`, `δ`, `café`,
- * `日付` survive. Still excludes whitespace, `/` `\\` `$`, separators, symbols
- * and emoji (`\p{S}`), format characters (zero-width joiner/space, bidi
- * overrides `\p{Cf}`), controls and private-use. Pair it with
- * {@link TRIGGER_INVISIBLE_RE} and {@link TRIGGER_LEADING_MARK_RE}: some
- * letters and marks draw nothing.
+ * community packs): every visible character a hand-added trigger may hold, so
+ * `прив`, `δ`, `café`, `日付`, `@me`, `#t`, `50%`, `€` and `→` survive. That is
+ * Unicode letters, combining marks (nonspacing and spacing, not enclosing),
+ * numbers, punctuation and symbols, minus `FORBIDDEN_CHARS_RE` and minus the
+ * backtick: an unpaired one opens inline code, where
+ * nothing expands (a paired `x` could fire, but the import skips every backtick).
+ * Whitespace, format characters (zero-width joiner/space, bidi overrides
+ * `\p{Cf}`), controls and private-use stay out. {@link matchesTriggerCharset}
+ * pairs it with the emoji sequence rule, {@link TRIGGER_INVISIBLE_RE} and
+ * {@link TRIGGER_LEADING_MARK_RE}: some letters, marks and symbols draw nothing.
  */
-export const TRIGGER_CHARSET_UNICODE_RE = /^[\p{L}\p{Mn}\p{Mc}\p{N}:_<>=+~*^|&-]+$/u;
+export const TRIGGER_CHARSET_UNICODE_RE =
+    /^(?:(?![.,!?;()[\]{}"'/\\$`])[\p{L}\p{Mn}\p{Mc}\p{N}\p{P}\p{S}])+$/u;
+
+/**
+ * One emoji as the keyboard types it, with the invisible code points that
+ * belong to it: a keycap (`1` U+FE0F U+20E3), the flags of England, Scotland
+ * and Wales (tag characters), or a pictograph with an optional variation
+ * selector or skin tone, joined to more of them by U+200D (the family, the
+ * heart on fire). Those code points are allowed here and nowhere else: a
+ * joiner or a selector next to a letter still makes a trigger that looks like
+ * another one. Flags of countries are pairs of ordinary symbols and need no rule.
+ *
+ * A pictograph is an assigned code point that has the Extended_Pictographic
+ * property: that property also covers the reserved, still unassigned ranges
+ * (U+1FC00 and the like), which are not emoji and stay refused. Built on first
+ * use, not at load: if an old WebView does not know these Unicode properties,
+ * the plugin must still load ({@link emojiPatterns}).
+ */
+const PICTOGRAPH_SOURCE = "(?!\\p{Cn})\\p{Extended_Pictographic}";
+const PICTOGRAPH_UNIT_SOURCE = `${PICTOGRAPH_SOURCE}(?:\\uFE0E|\\uFE0F|\\p{Emoji_Modifier})?`;
+const EMOJI_SEQUENCE_SOURCE =
+    "[0-9#*]\\uFE0F\\u20E3|\\u{1F3F4}\\u{E0067}\\u{E0062}(?:\\u{E0065}\\u{E006E}\\u{E0067}|\\u{E0073}\\u{E0063}\\u{E0074}|\\u{E0077}\\u{E006C}\\u{E0073})\\u{E007F}|" +
+    `${PICTOGRAPH_UNIT_SOURCE}(?:\\u200D${PICTOGRAPH_UNIT_SOURCE})*`;
+
+/** A pictograph this engine's Unicode tables do not assign yet: an emoji newer
+ *  than the device, or a reserved code point. */
+const UNKNOWN_PICTOGRAPH_SOURCE = "(?=\\p{Cn})\\p{Extended_Pictographic}";
+
+/** `undefined`: not built yet. `null`: this engine cannot build it. */
+let emojiSequenceRe: RegExp | null | undefined;
+let unknownPictographRe: RegExp | null = null;
+
+/** The emoji pattern, or null when the engine does not know the Unicode
+ *  properties it needs. Logged once; the callers then treat a trigger as
+ *  having no emoji: plain symbol emoji still pass as symbols, and sequences
+ *  with joiners or selectors (`❤️`, keycaps, the flags of England, Scotland and
+ *  Wales) are skipped as invisible characters. */
+function emojiPatterns(): RegExp | null {
+    if (emojiSequenceRe !== undefined) return emojiSequenceRe;
+    try {
+        emojiSequenceRe = new RegExp(EMOJI_SEQUENCE_SOURCE, "gu");
+        unknownPictographRe = new RegExp(UNKNOWN_PICTOGRAPH_SOURCE, "u");
+    } catch (err) {
+        emojiSequenceRe = null;
+        unknownPictographRe = null;
+        console.error("[snipsy] emoji triggers are limited: this Obsidian cannot read Unicode emoji properties", err);
+    }
+    return emojiSequenceRe;
+}
+
+/** Forget the built pattern (tests only). */
+export function resetEmojiPatternsForTests(): void {
+    emojiSequenceRe = undefined;
+    unknownPictographRe = null;
+}
+
+/** `trigger` with every whole emoji replaced by a plain letter, so the checks
+ *  below see only the code points outside emoji. */
+function withoutEmoji(trigger: string): string {
+    const re = emojiPatterns();
+    return re ? trigger.replace(re, "x") : trigger;
+}
+
+/** True when a combining mark follows a whole emoji: it would stick to the
+ *  placeholder letter {@link withoutEmoji} leaves, and the pair would pass. */
+function hasMarkAfterEmoji(trigger: string): boolean {
+    const re = emojiPatterns();
+    if (!re) return false;
+    for (const m of trigger.matchAll(re)) {
+        if (TRIGGER_LEADING_MARK_RE.test(trigger.slice(m.index + m[0].length))) return true;
+    }
+    return false;
+}
+
+/** A keycap (digit, `#` or `*` plus U+20E3) without U+FE0F between them. */
+const BARE_KEYCAP_RE = /[0-9#*]\u20E3/;
+
+/** The specific reason a trigger is refused because of how an emoji is
+ *  written, or null when emoji are not the problem. */
+export function describeEmojiProblem(trigger: string): string | null {
+    if (BARE_KEYCAP_RE.test(trigger)) {
+        return "trigger has a keycap without the variation selector U+FE0F, so it is not a whole emoji";
+    }
+    if (hasMarkAfterEmoji(trigger)) return "trigger has a combining mark right after an emoji";
+    emojiPatterns(); // builds unknownPictographRe too
+    const unknown = unknownPictographRe?.exec(trigger);
+    if (unknown) {
+        const cp = (unknown[0].codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0");
+        return `trigger has a character this device does not know as an emoji (U+${cp})`;
+    }
+    return null;
+}
 
 /** Code points that render as nothing yet pass the letter/mark classes:
  *  combining grapheme joiner, Hangul fillers (U+115F, U+1160, U+3164, U+FFA0),
  *  Khmer inherent vowels (U+17B4, U+17B5), Mongolian free variation selectors,
  *  variation selectors (BMP and supplement), Khitan filler (U+16FE4), Brahmi
  *  number joiner (U+1107F), Duployan thick letter selector (U+1BC9D), Egyptian
- *  hieroglyph mirror (U+13440). */
+ *  hieroglyph mirror (U+13440); and the blank symbols: the empty Braille
+ *  pattern (U+2800), the object replacement character (U+FFFC) and the musical
+ *  null notehead (U+1D159). */
 export const TRIGGER_INVISIBLE_RE =
     // eslint-disable-next-line no-misleading-character-class -- code points to REJECT, matched one by one
-    /[\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u3164\uFE00-\uFE0F\uFFA0\u{16FE4}\u{1107F}\u{1BC9D}\u{13440}\u{E0100}-\u{E01EF}]/u;
+    /[\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u2800\u3164\uFE00-\uFE0F\uFFA0\uFFFC\u{16FE4}\u{1107F}\u{1BC9D}\u{13440}\u{1D159}\u{E0100}-\u{E01EF}]/u;
 
 /** A trigger that opens with a combining mark has nothing to attach to. */
 export const TRIGGER_LEADING_MARK_RE = /^\p{M}/u;
@@ -82,24 +178,28 @@ const TRIGGER_JOINER_RE = /[\u200C\u200D]/;
 const TRIGGER_FORMAT_RE = /\p{Cf}/u;
 
 /** The first invisible code point in `trigger` as `U+XXXX`, or null. Covers
- *  {@link TRIGGER_INVISIBLE_RE}, the ZWNJ/ZWJ joiners and any `\p{Cf}` code point. */
+ *  {@link TRIGGER_INVISIBLE_RE}, the ZWNJ/ZWJ joiners and any `\p{Cf}` code point,
+ *  except the ones that are part of an emoji (the emoji sequence rule). */
 export function findInvisibleTriggerChar(trigger: string): string | null {
-    const m = TRIGGER_INVISIBLE_RE.exec(trigger) ??
-        TRIGGER_JOINER_RE.exec(trigger) ??
-        TRIGGER_FORMAT_RE.exec(trigger);
+    const plain = withoutEmoji(trigger);
+    const m = TRIGGER_INVISIBLE_RE.exec(plain) ??
+        TRIGGER_JOINER_RE.exec(plain) ??
+        TRIGGER_FORMAT_RE.exec(plain);
     if (!m) return null;
     const cp = m[0].codePointAt(0) ?? 0;
     return `U+${cp.toString(16).toUpperCase().padStart(4, "0")}`;
 }
 
 /** True when `trigger` passes the charset: ASCII only by default, the
- *  wider Unicode set when `allowUnicodeLetters` is on (Text Snippets import). */
-export function matchesTriggerCharset(trigger: string, allowUnicodeLetters = false): boolean {
-    if (!allowUnicodeLetters) return TRIGGER_CHARSET_RE.test(trigger);
+ *  wider Unicode set when `allowUnicode` is on (Text Snippets import). */
+export function matchesTriggerCharset(trigger: string, allowUnicode = false): boolean {
+    if (!allowUnicode) return TRIGGER_CHARSET_RE.test(trigger);
+    const plain = withoutEmoji(trigger);
     return (
-        TRIGGER_CHARSET_UNICODE_RE.test(trigger) &&
-        !TRIGGER_INVISIBLE_RE.test(trigger) &&
-        !TRIGGER_LEADING_MARK_RE.test(trigger)
+        TRIGGER_CHARSET_UNICODE_RE.test(plain) &&
+        !TRIGGER_INVISIBLE_RE.test(plain) &&
+        !TRIGGER_LEADING_MARK_RE.test(plain) &&
+        !hasMarkAfterEmoji(trigger)
     );
 }
 
@@ -112,13 +212,25 @@ export const SINGLE_STRUCTURAL_TRIGGER_RE = /^[-+*>|]$/;
 export const SINGLE_STRUCTURAL_TRIGGER_MESSAGE =
     "a single -, +, *, > or | would rewrite Markdown lists, quotes and tables";
 
+/**
+ * `#` to `######` and `%%`: a space follows them in every heading and every
+ * Obsidian comment, so as triggers they would rewrite those. Checked on the
+ * Text Snippets import only. A hand-added one stays allowed, as it always was:
+ * refusing it now would lock a snippet someone already has out of editing and
+ * out of their own JSON backup.
+ */
+export const BLOCK_MARKER_TRIGGER_RE = /^(?:#{1,6}|%%)$/;
+
+export const BLOCK_MARKER_TRIGGER_MESSAGE =
+    "# to ###### and %% would rewrite Markdown headings and Obsidian comments";
+
 /** Human-readable form of `TRIGGER_CHARSET_RE` for error messages / hints. */
 export const TRIGGER_CHARSET_DESCRIPTION =
     "letters, numbers, colons, underscores, and the symbols - < > = + ~ * ^ | &";
 
 /** Human-readable form of `TRIGGER_CHARSET_UNICODE_RE`. */
 export const TRIGGER_CHARSET_UNICODE_DESCRIPTION =
-    "letters of any language, numbers, colons, underscores, and the symbols - < > = + ~ * ^ | &";
+    "letters of any language, numbers, emoji and symbols, but no spaces, separators, backticks, / \\ or $";
 
 /** Matches keys with a colon NOT at index 0, i.e. one in the middle. */
 const COLON_IN_MIDDLE_RE = /^[^:]*:.*:/;

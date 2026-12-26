@@ -147,7 +147,7 @@ export class TextSnippetsSection {
     // before the diff and before any write. B-184: triggers owned by
     // ANOTHER group are left out (listed as skipped), the rest proceeds.
     const plan = planGroupedImport(parsed.snippets, GROUP_SLUG, this.plugin.settings, {
-      allowUnicodeLetters: true,
+      allowUnicode: true,
     });
 
     if (!plan.validation.isValid) {
