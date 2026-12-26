@@ -32,7 +32,8 @@ let cleaned = DEFAULT_SEPARATORS;
 
 /**
  * B-258: the characters that end a word, besides whitespace. In prefix mode the prefix character always is one: the
- * engine finds the prefix by stopping at it. Runs for every character of a lookup, so the cleaned text is kept: the same input is not cleaned again.
+ * engine finds the prefix by stopping at it. Runs for every character of a lookup, so the cleaned text is kept:
+ * the same input is not cleaned again.
  */
 export function effectiveSeparators(settings: Pick<SnipSidianSettings, "expansion">): string {
     const raw = settings.expansion?.separators;
