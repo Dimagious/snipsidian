@@ -1,4 +1,6 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect } from "vitest";
+import { DEFAULT_SEPARATORS, readSeparatorsFrom } from "../../shared/delimiters";
+import { effectiveSeparators } from "../../store/expansion-mode";
 import * as YAML from "yaml";
 import { tryExpandAtSeparator } from "../../adapters/obsidian-editor";
 import type { Dict } from "../../engine/types";
@@ -195,5 +197,28 @@ describe("symbol triggers survive YAML / install gate (B-171)", () => {
     it("a pack with a bad-charset trigger is still rejected as a whole (S-009 gate)", () => {
         const r = validatePackageForInstall({ label: "Mixed", snippets: { "->": "→", "a/b": "x" } });
         expect(r.isValid).toBe(false);
+    });
+});
+
+describe("backtick and $ in the raw Word separators setting (B-258)", () => {
+    const dict: Dict = { sig: "Best regards" };
+
+    afterEach(() => readSeparatorsFrom(() => DEFAULT_SEPARATORS));
+
+    function useRaw(raw: string): void {
+        readSeparatorsFrom(() => effectiveSeparators({ expansion: { separators: raw } }));
+    }
+
+    it("typing the closing backtick does not expand inside inline code", async () => {
+        useRaw(DEFAULT_SEPARATORS + "`");
+        expect(await run("see `sig`", dict)).toBe("see `sig`");
+    });
+    it("typing the closing $ does not expand inside inline math", async () => {
+        useRaw(DEFAULT_SEPARATORS + "$");
+        expect(await run("see $sig$", dict)).toBe("see $sig$");
+    });
+    it("a separator that is allowed still expands in prose", async () => {
+        useRaw(DEFAULT_SEPARATORS + "`$-");
+        expect(await run("see sig-", dict)).toBe("see Best regards-");
     });
 });

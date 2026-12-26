@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createControlHost } from "./settings-control-path";
+import { MAX_SEPARATORS_LENGTH, createControlHost } from "./settings-control-path";
 import { makeMockPlugin } from "../../test/factories/plugin";
 import type SnipSidianPlugin from "../../main";
 
@@ -33,6 +33,22 @@ describe("createControlHost — expansion.* allowlist (finding #10)", () => {
 
         await h.setControlValue("expansion.prefixChar", ":");
         expect(plugin.settings.expansion?.prefixChar).toBe(":");
+    });
+
+    it("stores the word separators as text, cut at the cap, and refuses anything else (B-258)", async () => {
+        const { plugin, host: h } = host({ settings: { snippets: {}, expansion: { onTab: true } } });
+        await h.setControlValue("expansion.separators", ".,-");
+        expect(plugin.settings.expansion).toEqual({ onTab: true, separators: ".,-" });
+
+        await h.setControlValue("expansion.separators", "-".repeat(MAX_SEPARATORS_LENGTH + 50));
+        expect(plugin.settings.expansion?.separators).toBe("-".repeat(MAX_SEPARATORS_LENGTH));
+
+        const saves = plugin._saveCalls.length;
+        for (const bad of [5, true, null, undefined, { a: 1 }, ["-"]]) {
+            await h.setControlValue("expansion.separators", bad);
+            expect(plugin.settings.expansion?.separators).toBe("-".repeat(MAX_SEPARATORS_LENGTH));
+        }
+        expect(plugin._saveCalls.length).toBe(saves);
     });
 
     it("reads and writes the allowed highlight field (B-176)", async () => {

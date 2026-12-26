@@ -23,8 +23,8 @@ export function jumpToNextField(editor: Editor): boolean {
  * field of an open session (one hotkey for both). Neither applies: nothing
  * happens and nothing is shown.
  *
- * B-255 `manual` (the Tab key): also takes a
- * selection that is a trigger and a caret inside a word. Returns what was
+ * A selection that is a trigger is replaced (B-257). B-255 `manual` (the Tab
+ * key): also takes a caret inside a word. Returns what was
  * expanded (for the Tab path's highlight mark), `undefined` when nothing was.
  */
 export async function expandTriggerAtCursor(

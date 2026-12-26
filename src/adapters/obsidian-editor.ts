@@ -19,7 +19,7 @@ import { shouldExpandHere } from "../engine/guards";
 import { findTrigger } from "../engine/match";
 import { matchPatterns, matchPatternsInOrder, type CompiledRule, type PatternMatch } from "../engine/patterns";
 import type { Dict, EditPlan, ExpandContext, ExpandInput, FieldStops } from "../engine/types";
-import { DEFAULT_DELIMITERS, isSeparator } from "../shared/delimiters";
+import { isSeparator, wordDelimiters } from "../shared/delimiters";
 import { isInFencedCode, isInInlineCode, isInMath, isInYamlFrontmatter } from "../shared/markdown";
 
 /** The part of moment Snipsy uses. */
@@ -299,7 +299,7 @@ export async function tryExpandAtSeparator(
     const patterns = deps.patterns ?? [];
     return expandAndApply(
         editor,
-        () => expand(input, dict, ctx, DEFAULT_DELIMITERS, patterns, deps.instant === true && !isNewlineSeparator),
+        () => expand(input, dict, ctx, wordDelimiters(), patterns, deps.instant === true && !isNewlineSeparator),
         targetLine,
         lineText,
         // B-246: the kept separator is the whole inserted `"\n" + marker`, the engine still sees a plain `"\n"`.
@@ -414,13 +414,13 @@ async function expandAndApply(
  * B-244: expands the trigger that ends right at the caret, without a
  * separator (command "Expand trigger at cursor"). Same engine, same guards
  * (code, math, frontmatter, prefix mode, the dict the caller passes already
- * has disabled groups removed). A selection, the start of a line and a
- * missing trigger all return `undefined`: the command stays silent.
+ * has disabled groups removed). A selection that is exactly a trigger is
+ * replaced (B-257). The start of a line and a missing trigger return
+ * `undefined`: the command stays silent.
  *
- * B-255 `manual`: the Tab key. Like the
- * original plugin, a selection that is exactly a trigger is replaced, and a
- * caret inside a word takes the whole word around it (see
- * {@link cursorExpansionInput}). Every guard above still applies.
+ * B-255 `manual`: the Tab key. Like the original plugin, a caret inside a word
+ * takes the whole word around it (see {@link cursorExpansionInput}). Every
+ * guard above still applies.
  */
 export async function tryExpandAtCursor(
     editor: Editor,
@@ -524,13 +524,14 @@ type CursorInput = { input: ExpandInput; cursor: EditorPosition; lineText: strin
  * there. Shared by the expand path and `canExpandAtCursor`, so they agree.
  *
  * Default mode: the trigger must end exactly at the caret, which must sit at
- * a word end (typing would not expand inside a word either). `manual` adds
- * the two behaviours of the original Text Snippets plugin: a one-line
- * selection that is exactly a trigger is replaced, and a caret strictly
- * inside a word (a word character on both sides) uses the whole word as the
- * candidate. A caret at the START of a word is not "inside": Tab there keeps
- * indenting. The caret is moved to the end of the inserted text afterwards
- * (`moveCaretToEnd`), as the original did.
+ * a word end (typing would not expand inside a word either). In both modes a
+ * one-line selection that is exactly a trigger is replaced, as in the original
+ * Text Snippets plugin (B-257: the only way to a trigger with spaces).
+ * `manual` adds its other behaviour: a caret strictly inside a word (a word
+ * character on both sides) uses the whole word as the candidate. A caret at
+ * the START of a word is not "inside": Tab there keeps indenting. The caret is
+ * moved to the end of the inserted text afterwards (`moveCaretToEnd`), as the
+ * original did.
  */
 function cursorExpansionInput(
     editor: Editor,
@@ -552,7 +553,6 @@ function cursorExpansionInput(
     });
 
     if (selection) {
-        if (!manual) return undefined;
         const from = editor.getCursor("from");
         const to = editor.getCursor("to");
         if (from.line !== to.line || from.line !== cursor.line) return undefined;
@@ -565,8 +565,12 @@ function cursorExpansionInput(
         const startsAt = match?.fromCh;
         const exact = startsAt === from.ch;
         const bareWithPrefix = prefix !== undefined && prefix !== "" && startsAt === from.ch - 1;
-        if (!match || match.toCh !== to.ch || !(exact || bareWithPrefix)) return undefined;
-        return { input, cursor, lineText, selection, moveCaretToEnd: true };
+        if (match && match.toCh === to.ch && (exact || bareWithPrefix)) {
+            return { input, cursor, lineText, selection, moveCaretToEnd: true };
+        }
+        // B-257: or a trigger with spaces or separators, which only a selection can hold whole.
+        const whole: ExpandInput = { ...input, fromCh: from.ch };
+        return findTrigger(whole, dict) ? { input: whole, cursor, lineText, selection, moveCaretToEnd: true } : undefined;
     }
 
     let sepCh = cursor.ch;
@@ -612,7 +616,7 @@ export async function tryExpandInstant(
     const textBefore = lineText.slice(0, cursor.ch);
     // A typed separator is `tryExpandAtSeparator`'s: it tries literal triggers, then every rule in list order
     // (instant ones through the separator), so the order stays one order.
-    if (DEFAULT_DELIMITERS.includes(textBefore.charAt(textBefore.length - 1))) return undefined;
+    if (wordDelimiters().includes(textBefore.charAt(textBefore.length - 1))) return undefined;
     // This runs after EVERY typed character: look at the tail first and build the context (it scans the note for
     // frontmatter, fences and math) only for a match.
     // The match is handed on, so the rule's regex runs once per hit.

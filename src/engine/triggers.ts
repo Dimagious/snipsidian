@@ -11,6 +11,7 @@
  * lifted out of `isBadTrigger`'s function body in the same change
  * (B-072) since the function runs on the per-keystroke hot path.
  */
+import { isSeparator } from "../shared/delimiters";
 
 /**
  * Normalise a trigger key for storage in Snipsy's settings.
@@ -31,15 +32,14 @@ export function normalizeTrigger(raw: string): string {
 }
 
 /**
- * Characters that disqualify a string from being a trigger key:
- * whitespace and every separator (`src/shared/delimiters.ts` — they
- * would split the trigger before the expander sees it), `/` and `\`
- * (the store key is `<group>/<trigger>`, S-006), and `$` (placeholder
- * syntax). Hyphen is NOT forbidden: word-bound matching handles `--`
- * and `a-b` fine (B-171). Symbols `- < > = + ~ * ^ | &` are allowed.
+ * Characters that disqualify a string from being a trigger key: `/` and
+ * `\` (the store key is `<group>/<trigger>`, S-006), `$` (placeholder
+ * syntax) and any whitespace but a plain space. Hyphen is NOT forbidden:
+ * word-bound matching handles `--` and `a-b` fine (B-171). A space or a
+ * separator (`src/shared/delimiters.ts`) makes a trigger that expands from a
+ * selection only, see {@link isSelectionTrigger} (B-257).
  */
-// eslint-disable-next-line no-useless-escape -- \[ and \] are REQUIRED inside [] to match literal brackets
-const FORBIDDEN_CHARS_RE = /[\s.,!?;()\[\]{}"'/\\$]/;
+const FORBIDDEN_CHARS_RE = /[/\\$]|[^\S ]/;
 
 /**
  * Strict ASCII allowlist for triggers arriving from untrusted sources
@@ -232,23 +232,78 @@ export const TRIGGER_CHARSET_DESCRIPTION =
 export const TRIGGER_CHARSET_UNICODE_DESCRIPTION =
     "letters of any language, numbers, emoji and symbols, but no spaces, separators, backticks, / \\ or $";
 
-/** Matches keys with a colon NOT at index 0, i.e. one in the middle. */
-const COLON_IN_MIDDLE_RE = /^[^:]*:.*:/;
+/** The JSON backup keeps the pattern rules under this key (`core/json-backup.ts`), so no snippet may be named so:
+ *  exported without a group, it would take the rules' place. */
+export const RESERVED_TRIGGER = "snipsy patterns";
+
+/** Why `snipsy patterns` is refused, for the places that show a reason. */
+export const RESERVED_TRIGGER_MESSAGE = `"${RESERVED_TRIGGER}" is reserved for the JSON backup`;
+
+/** A space or any other separator: typing one ends the word, so a trigger that holds one is never typed. */
+export const HAS_SEPARATOR_RE = /[\s.,!?;:()[\]{}"']/;
+
+/** `...`, `()` or `?!`: separators only, so no word could ever be typed or selected as the trigger. */
+export function isWordlessTrigger(key: string): boolean {
+    return HAS_SEPARATOR_RE.test(key) && key.split(HAS_SEPARATOR_RE).every((word) => word.length === 0);
+}
+
+/** Completes "trigger ..." or "Invalid trigger: it ...". */
+export const WORDLESS_TRIGGER_MESSAGE = "has only spaces and punctuation, no letter, number or symbol";
+
+function isBadTriggerShape(key: string): boolean {
+    if (key.length === 0 || key !== key.trim() || key === RESERVED_TRIGGER) return true;
+    return FORBIDDEN_CHARS_RE.test(key) || SINGLE_STRUCTURAL_TRIGGER_RE.test(key);
+}
 
 export function isBadTrigger(key: string): boolean {
-    // Allow colons at the beginning (like :plot, :scene) but not in the middle
-    // Allow underscores
-    if (key.length === 0) return true;
+    return isBadTriggerShape(key) || isWordlessTrigger(key);
+}
 
-    if (FORBIDDEN_CHARS_RE.test(key)) return true;
+/**
+ * B-257: a trigger with a space or punctuation in it (`best regards`, `e.g.`,
+ * `a:b`). Colons at the ends do not count: `:smile:` is the Espanso spelling
+ * of `smile` ({@link normalizeTrigger}). What a trigger looks like, not how it
+ * fires: that depends on the separators in effect, {@link isSelectionTrigger}.
+ */
+export function isCompoundTrigger(key: string): boolean {
+    return HAS_SEPARATOR_RE.test(key) && normalizeTrigger(key) === key && !isBadTrigger(key);
+}
 
-    if (SINGLE_STRUCTURAL_TRIGGER_RE.test(key)) return true;
+/**
+ * B-257: a trigger that holds one of the separators in effect. Typing cannot
+ * fire it, because its first separator already ends the word; it expands when
+ * exactly this text is selected and Tab or the command "Expand trigger at
+ * cursor" is pressed, as in the Text Snippets plugin. With the "Word
+ * separators" setting (B-258) `e.g.` can become a typed trigger and `->` one
+ * that needs a selection.
+ */
+export function isSelectionTrigger(key: string): boolean {
+    return isSelectionTriggerWith(key, isSeparator);
+}
 
-    // Reject `a:b:c`-style middle-colon keys (allowed: leading colon only).
-    if (COLON_IN_MIDDLE_RE.test(key)) return true;
+/** {@link isSelectionTrigger} for separators that are not the ones in effect yet (the import preview offers a set). */
+export function isSelectionTriggerWith(key: string, isSep: (ch: string) => boolean): boolean {
+    return Array.from(key).some(isSep) && normalizeTrigger(key) === key && !isBadTrigger(key);
+}
 
-    // Also reject `a:b` where the colon is not at position 0.
-    if (key.includes(":") && !key.startsWith(":")) return true;
+/**
+ * Why an {@link isCompoundTrigger} trigger fails its charset check, or `null` when it passes: it needs at least one
+ * word between the default separators (`...` and `()` have none), and each word has to pass
+ * {@link matchesTriggerCharset}. The text continues a sentence that starts with the trigger. The words are cut at
+ * the default separators, not the live ones: what a trigger may contain does not change with the setting.
+ */
+export function selectionCharsetProblem(trigger: string, allowUnicode = false): string | null {
+    const words = trigger.split(HAS_SEPARATOR_RE).filter((word) => word.length > 0);
+    if (words.length === 0) return WORDLESS_TRIGGER_MESSAGE;
+    const bad = words.find((word) => !matchesTriggerCharset(word, allowUnicode));
+    if (bad === undefined) return null;
+    const shown = bad.length > 20 ? `${bad.slice(0, 20)}…` : bad;
+    return `has the word "${shown}", which can only contain ${
+        allowUnicode ? TRIGGER_CHARSET_UNICODE_DESCRIPTION : TRIGGER_CHARSET_DESCRIPTION
+    }`;
+}
 
-    return false;
+/** {@link selectionCharsetProblem} as a yes or no. */
+export function matchesCompoundCharset(trigger: string, allowUnicode = false): boolean {
+    return selectionCharsetProblem(trigger, allowUnicode) === null;
 }

@@ -1,4 +1,5 @@
-import { DEFAULT_DELIMITERS, isSeparator } from "../shared/delimiters";
+import { isSeparator, wordDelimiters } from "../shared/delimiters";
+import { isSelectionTrigger } from "./triggers";
 import type { Dict, ExpandInput, TriggerMatch } from "./types";
 
 /**
@@ -23,13 +24,36 @@ const MAX_LOOKBACK = 64;
 
 const NON_ASCII_RE = /[\u0080-\uffff]/;
 
+/** `typed` as a key of `dict`, or null. See `findTrigger` for why it is an own-property check. */
+function dictKey(typed: string, dict: Dict): string | null {
+  if (Object.prototype.hasOwnProperty.call(dict, typed)) return typed;
+  // Some keyboards type text that is neither NFC nor NFD (Windows
+  // Vietnamese: `ê` + U+0301). Imported triggers are stored in NFC, so on
+  // a raw miss retry with the composed form. Pure-ASCII candidates (the hot
+  // path) never reach `normalize`.
+  if (!NON_ASCII_RE.test(typed)) return null;
+  const composed = typed.normalize("NFC");
+  return composed !== typed && Object.prototype.hasOwnProperty.call(dict, composed) ? composed : null;
+}
+
+/**
+ * B-257: the selected text as a trigger with spaces or separators, or null. No
+ * boundary check and no prefix mode: selecting exactly the phrase says enough.
+ * A plain word is not taken here, the rules for it are in `findTrigger`.
+ */
+function findSelected(typed: string, fromCh: number, toCh: number, dict: Dict): TriggerMatch | null {
+  const trigger = dictKey(typed, dict);
+  return trigger !== null && isSelectionTrigger(trigger) ? { trigger, fromCh, toCh } : null;
+}
+
 export function findTrigger(
   input: ExpandInput,
   dict: Dict,
-  delimiters: string[] = DEFAULT_DELIMITERS
+  delimiters: string[] = wordDelimiters()
 ): TriggerMatch | null {
   const { textBefore, sepCh, lastTyped, prefix } = input;
   if (!delimiters.includes(lastTyped)) return null;
+  if (input.fromCh !== undefined) return findSelected(textBefore.slice(input.fromCh, sepCh), input.fromCh, sepCh, dict);
 
   const line = textBefore + lastTyped;
   let i = sepCh - 1;
@@ -63,17 +87,10 @@ export function findTrigger(
   // `expand` would then call `.replace` on a non-string and throw on the
   // per-keystroke hot path. This is the read-side counterpart to the
   // write-side defence in `ui/utils/group-utils.ts`. See security S-008.
-  let trigger = typed;
-  if (!Object.prototype.hasOwnProperty.call(dict, trigger)) {
-    // Some keyboards type text that is neither NFC nor NFD (Windows
-    // Vietnamese: `ê` + U+0301). Imported triggers are stored in NFC, so on
-    // a raw miss retry with the composed form. Pure-ASCII candidates (the hot
-    // path) never reach `normalize`. The returned `trigger` is the dict key;
-    // `fromCh`/`toCh` stay the raw typed range, which is what gets replaced.
-    if (!NON_ASCII_RE.test(typed)) return null;
-    trigger = typed.normalize("NFC");
-    if (trigger === typed || !Object.prototype.hasOwnProperty.call(dict, trigger)) return null;
-  }
+  // The returned `trigger` is the dict key; `fromCh`/`toCh` stay the raw
+  // typed range, which is what gets replaced.
+  const trigger = dictKey(typed, dict);
+  if (trigger === null) return null;
 
   // B-137: opt-in trigger-prefix mode. `prefix` is unset for the
   // overwhelming majority of calls (mode off) — this block is a

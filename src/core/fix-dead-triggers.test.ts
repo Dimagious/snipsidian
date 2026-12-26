@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect } from "vitest";
 import {
     applyDeadTriggerRenames,
     isDeadTriggerKey,
@@ -6,6 +6,7 @@ import {
     validateDeadTriggerRenames,
 } from "./fix-dead-triggers";
 import { findTrigger } from "../engine/match";
+import { DEFAULT_SEPARATORS, readSeparatorsFrom } from "../shared/delimiters";
 import { getDict } from "../store/snippets";
 
 /** Type `text` char by char; returns the match at the last char, if any. */
@@ -21,7 +22,9 @@ describe("isDeadTriggerKey (B-183)", () => {
     it("flags a colon in the trigger name only", () => {
         expect(isDeadTriggerKey(":smile:")).toBe(true);
         expect(isDeadTriggerKey("emoji/:smile:")).toBe(true);
-        expect(isDeadTriggerKey("a:b")).toBe(true);
+        expect(isDeadTriggerKey("a:b")).toBe(false); // B-257: expands when selected
+        expect(isDeadTriggerKey("work/note: x")).toBe(false);
+        expect(isDeadTriggerKey(":my name:")).toBe(true);
         expect(isDeadTriggerKey("smile")).toBe(false);
         expect(isDeadTriggerKey("emoji/smile")).toBe(false);
     });
@@ -84,11 +87,18 @@ describe("planDeadTriggerFix (B-183)", () => {
         expect(plan.skipped[0]?.reason).toBe("trigger is empty after removing colons");
     });
 
-    it("skips a middle colon that stays invalid after normalizing", () => {
-        const plan = planDeadTriggerFix({ ":a:b:": "x" });
+    it("skips a name that stays invalid after normalizing", () => {
+        const plan = planDeadTriggerFix({ ":a$b:": "x" });
         expect(plan.renames).toEqual([]);
-        expect(plan.skipped).toEqual([{ key: ":a:b:", reason: '"a:b" is not a valid trigger' }]);
-        expect(plan.dead).toEqual([":a:b:"]);
+        expect(plan.skipped).toEqual([{ key: ":a$b:", reason: '"a$b" is not a valid trigger' }]);
+        expect(plan.dead).toEqual([":a$b:"]);
+    });
+
+    it("renames to a trigger with a space or a colon inside, which a selection can expand (B-257)", () => {
+        const snippets = { ":my name:": "x", "g/:a:b:": "y" };
+        const plan = planDeadTriggerFix(snippets);
+        expect(plan.renames.map((r) => r.to).sort()).toEqual(["g/a:b", "my name"]);
+        expect(validateDeadTriggerRenames(snippets, plan.renames)).toEqual({ ok: true });
     });
 
     it("skips a single structural char (:-:)", () => {
@@ -193,5 +203,15 @@ describe("through the real matcher (B-183 regression)", () => {
         expect(m?.fromCh).toBe(0);
         // still not reachable as `:smile:`
         expect(typeAndMatch(":smile: ", dict)).toBeNull();
+    });
+});
+
+describe("with `:` taken out of the word separators (B-258)", () => {
+    afterEach(() => readSeparatorsFrom(() => DEFAULT_SEPARATORS));
+
+    it("nothing is dead: the trigger is typed whole", () => {
+        expect(isDeadTriggerKey("emoji/:smile:")).toBe(true);
+        readSeparatorsFrom(() => ".");
+        expect(isDeadTriggerKey("emoji/:smile:")).toBe(false);
     });
 });

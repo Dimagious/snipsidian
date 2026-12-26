@@ -90,8 +90,10 @@ export async function migrateTextSnippetsData(deps: {
     const parts = [`${plan.importedCount} imported`];
     if (plan.skipped.length > 0) parts.push(`${plan.skipped.length} skipped`);
     if (plan.warnings.length > 0) parts.push(`${plan.warnings.length} changed`);
+    // B-258: the word separators are global, so a changed set is named here, not only in the console.
+    const separatorsPart = plan.settings.expansion?.separators === undefined ? "" : " Word separators kept from Text Snippets.";
     new Notice(
-        `Snipsy imported your Text Snippets settings: ${parts.join(", ")}. Original saved as ${backupPath}. Details are in the developer console.`,
+        `Snipsy imported your Text Snippets settings: ${parts.join(", ")}.${separatorsPart} Original saved as ${backupPath}. Details are in the developer console.`,
         15000,
     );
     // The full report: untrusted text goes to the console only, never the DOM.

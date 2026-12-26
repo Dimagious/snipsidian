@@ -1,4 +1,5 @@
-import { isBadTrigger, normalizeTrigger } from "../engine/triggers";
+import { isBadTrigger, isCompoundTrigger, normalizeTrigger } from "../engine/triggers";
+import { isSeparator } from "../shared/delimiters";
 import { validatePackageForInstall } from "../services/package-validator";
 import { joinKey, splitKey } from "../store/keys";
 
@@ -7,16 +8,22 @@ import { joinKey, splitKey } from "../store/keys";
  *
  * `:` is a separator (`shared/delimiters.ts`), and `findTrigger` walks back
  * from the typed separator to the previous separator, so the candidate it
- * looks up never contains a `:`. Any stored trigger name containing `:` is
+ * looks up never contains a `:`. A stored trigger name with a `:` at an end is
  * therefore unreachable: `:smile:` (Espanso style, written before B-117
- * started normalising on install/import) and also `a:b`. Prefix mode (B-137)
+ * started normalising on install/import). Prefix mode (B-137)
  * does not change this: the prefix char is matched next to the candidate and
  * consumed, the candidate itself is still colon-free, so with `:` as prefix
  * the key `smile` fires from `:smile ` while `:smile:` still never does.
  *
- * Only keys whose NAME (the part after the first `/`) has a `:` are "dead".
- * Other unreachable shapes (spaces, `$`) are out of scope here.
+ * Only keys whose NAME (the part after the first `/`) has a `:` are "dead",
+ * and only when a selection cannot reach them either: `a:b` and `my name`
+ * expand when that text is selected (B-257). With `:` taken out of the word
+ * separators (B-258) nothing is dead: `:smile:` is typed whole. `$` is out of
+ * scope here.
  */
+
+/** The user's own keys: `:my name:` may become `my name`. */
+const GATE = { allowSelectionTriggers: true };
 
 export interface TriggerRename {
     /** Full stored key, e.g. `emoji/:smile:`. */
@@ -38,7 +45,8 @@ export interface DeadTriggerPlan {
 }
 
 export function isDeadTriggerKey(fullKey: string): boolean {
-    return splitKey(fullKey).name.includes(":");
+    const { name } = splitKey(fullKey);
+    return isSeparator(":") && name.includes(":") && !isCompoundTrigger(name);
 }
 
 /**
@@ -54,7 +62,7 @@ export function isDeadTriggerKey(fullKey: string): boolean {
  * - Two dead keys that normalize to the same name: the one whose full key
  *   sorts first (`localeCompare`, same order as `getDict`) wins, the other
  *   is skipped.
- * - Empty (`::`), structurally bad (`isBadTrigger`, e.g. `a:b` or a lone
+ * - Empty (`::`), structurally bad (`isBadTrigger`, e.g. `a$b` or a lone
  *   `-`) or install-gate-failing (`validatePackageForInstall`: charset,
  *   length) results are skipped.
  * - Name lookups use a `Map`/`Set`, never a plain object, so triggers such
@@ -93,7 +101,7 @@ export function planDeadTriggerFix(snippets: Record<string, string>): DeadTrigge
         const gate = validatePackageForInstall({
             label: "Fix triggers",
             snippets: { [target]: value ?? "" },
-        });
+        }, GATE);
         if (!gate.isValid) {
             skipped.push({ key, reason: gate.errors[0] ?? `"${target}" is not allowed` });
             continue;
@@ -153,7 +161,7 @@ export function validateDeadTriggerRenames(
         const res = validatePackageForInstall({
             label: "Fix triggers",
             snippets: { [splitKey(r.to).name]: snippets[r.from] ?? "" },
-        });
+        }, GATE);
         if (!res.isValid) {
             errors.push(...res.errors);
             if (errors.length >= 3) break;

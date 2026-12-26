@@ -14,6 +14,10 @@ import {
     SINGLE_STRUCTURAL_TRIGGER_MESSAGE,
     SINGLE_STRUCTURAL_TRIGGER_RE,
     isBadTrigger,
+    isWordlessTrigger,
+    WORDLESS_TRIGGER_MESSAGE,
+    RESERVED_TRIGGER,
+    RESERVED_TRIGGER_MESSAGE,
     normalizeTrigger,
 } from "../engine/triggers";
 import { splitKey } from "../store/keys";
@@ -52,7 +56,8 @@ function hasOwn(map: Record<string, string>, key: string): boolean {
  * the checks run on the trigger part only. Leading and trailing colons are
  * ignored for the check: a trigger such as `:smile:` can never fire (B-183),
  * but it is imported as-is so the "Fix triggers" flow can offer the rename.
- * A colon in the middle (`a:b`) cannot be repaired, so it is rejected.
+ * A trigger with spaces or separators (`a b`, `a:b`) expands from a selection
+ * (B-257) and is accepted.
  * Deliberately NO count cap and NO total-bytes cap here (S-010):
  * libraries over 500 are legit.
  *
@@ -68,8 +73,10 @@ export function importKeyRejection(key: string, value: string): string | null {
         return `trigger is longer than ${INSTALL_MAX_TRIGGER_LEN} characters`;
     }
     if (SINGLE_STRUCTURAL_TRIGGER_RE.test(name)) return SINGLE_STRUCTURAL_TRIGGER_MESSAGE;
+    if (name === RESERVED_TRIGGER) return RESERVED_TRIGGER_MESSAGE;
+    if (isWordlessTrigger(name)) return `trigger ${WORDLESS_TRIGGER_MESSAGE}`;
     if (isBadTrigger(name)) {
-        return "trigger contains spaces, separators or characters Snipsy can't use";
+        return "trigger contains /, \\, $, a tab or a special space, which Snipsy can't use";
     }
     // S-013: same per-replacement cap as install, Espanso and Settings add/edit.
     if (value.length > INSTALL_MAX_REPLACEMENT_LEN) {

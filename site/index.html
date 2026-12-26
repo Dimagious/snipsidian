@@ -812,7 +812,7 @@ footer.note-foot a { color: var(--muted); }
         </figure>
 
         <h3>The other commands</h3>
-        <p class="prose"><b>Add snippet from selection</b> turns the selected text into a snippet: you only type the trigger. <b>Expand trigger at cursor</b> expands the trigger right before the caret without a space, with the same rules as typing; with no trigger there and a snippet's fields open, it jumps to the next field, so one key does both. <b>Next field</b> jumps to the next field, for a phone toolbar or a keyboard without Tab. <b>Open settings</b> opens Snipsy's settings. None of them has a default hotkey.</p>
+        <p class="prose"><b>Add snippet from selection</b> turns the selected text into a snippet: you only type the trigger. <b>Expand trigger at cursor</b> expands the trigger right before the caret without a space, or the selected text when that is a trigger, with the same rules as typing; with no trigger there and a snippet's fields open, it jumps to the next field, so one key does both. <b>Next field</b> jumps to the next field, for a phone toolbar or a keyboard without Tab. <b>Open settings</b> opens Snipsy's settings. None of them has a default hotkey.</p>
 
         <h3>A hotkey</h3>
         <p class="prose">To put a key on any of them, go to <span class="path">Settings<i>›</i>Hotkeys</span> and search for "snipsy". Or use <b>Set hotkey for Insert snippet</b> in Snipsy's settings: it opens that screen with the search already filled in.</p>
@@ -1020,6 +1020,7 @@ replacement: |
         <p class="prose">A trigger expands when a separator lands right after it. These count as separators:</p>
         <div class="keys"><kbd>Space</kbd><kbd>Tab</kbd><kbd>Enter</kbd><code>.</code><code>,</code><code>!</code><code>?</code><code>;</code><code>:</code><code>(</code><code>)</code><code>[</code><code>]</code><code>{</code><code>}</code><code>"</code><code>'</code></div>
         <p class="prose" style="margin-top:16px">The separator stays where you typed it. Type <code>brb</code> and a comma, and you get <code>be right back,</code>. A snippet that spans lines puts the caret on the line it names, so <code>note</code> leaves you inside the callout, ready to write.</p>
+        <p class="prose">Change the set under <span class="path">Settings<i>›</i>Snipsy<i>›</i>Expansion</span>: add <code>。</code> to expand before Chinese punctuation, or remove <code>.</code> to type <code>e.g.</code> as a trigger.</p>
         <div class="pair side">
           <div class="chips" style="flex-direction:column;align-items:flex-start;margin:0">
             <span class="chip"><code class="tr">brb,</code><span class="ar">→</span><span class="rs">be right back<i class="cur"></i>,</span></span>
@@ -1202,10 +1203,10 @@ mtg : Meeting with $tb$ at $tb$
             </div>
           </div>
         </div>
-        <p class="prose"><code>$end$</code> becomes the caret <code>$|</code>, <code>$nl$</code> a line break, <code>$pst$</code> becomes <code>$clipboard</code>, and <code>$tb$</code> stops become <a href="#placeholders">fields</a> you walk with Tab. Custom marker symbols are read from that plugin's settings. Triggers in any script come across (<code>прив</code>, <code>δ</code>, <code>café</code>, <code>日付</code>), and so do symbols and emoji (<code>@me</code>, <code>#t</code>, <code>50%</code>, <code>😀</code>). Triggers with spaces, <code>/</code>, <code>\</code>, <code>$</code>, a backtick or a separator are skipped and named. So are <code>#</code> to <code>######</code> and <code>%%</code>, which would rewrite headings and comments as you type, an invisible character outside an emoji (a joiner, a soft hyphen, a zero-width space), and a broken emoji (a keycap without U+FE0F, or an emoji followed by a combining mark). The preview says why.</p>
+        <p class="prose"><code>$end$</code> becomes the caret <code>$|</code>, <code>$nl$</code> a line break, <code>$pst$</code> becomes <code>$clipboard</code>, and <code>$tb$</code> stops become <a href="#placeholders">fields</a> you walk with Tab. Custom marker symbols are read from that plugin's settings. Triggers in any script come across (<code>прив</code>, <code>δ</code>, <code>café</code>, <code>日付</code>), and so do symbols and emoji (<code>@me</code>, <code>#t</code>, <code>50%</code>, <code>😀</code>). A trigger with spaces, like <code>best regards</code>, comes across too: select it and run <b>Expand trigger at cursor</b> or press Tab. Triggers with a slash, a backslash, <code>$</code> or a backtick are skipped and named. So are <code>#</code> to <code>######</code> and <code>%%</code>, which would rewrite headings and comments as you type, an invisible character outside an emoji (a joiner, a soft hyphen, a zero-width space), and a broken emoji (a keycap without U+FE0F, or an emoji followed by a combining mark). The preview says why.</p>
         <div class="callout note">
           <div class="callout-title"><svg><use href="#i-info"/></svg>Two differences</div>
-          <p>Snipsy expands as you type, after a space, Tab, Enter or punctuation, instead of waiting for a key. If you prefer a key, bind <b>Expand trigger at cursor</b> to the one you used. Custom word delimiters cannot be carried over: Snipsy has a fixed set, and the import tells you when yours differed.</p>
+          <p>Snipsy expands as you type, after a space, Tab, Enter or punctuation, instead of waiting for a key. If you prefer a key, bind <b>Expand trigger at cursor</b> to the one you used. If you changed its word delimiters, the preview offers to use them for all your snippets.</p>
         </div>
       </section>
 
