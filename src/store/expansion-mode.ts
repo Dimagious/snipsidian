@@ -1,3 +1,4 @@
+import { cleanSeparators, DEFAULT_SEPARATORS } from "../shared/delimiters";
 import type { SnipSidianSettings } from "../types";
 
 /**
@@ -24,4 +25,27 @@ export function expandsOnType(settings: Pick<SnipSidianSettings, "expansion">): 
 /** Does Tab expand the trigger before the caret? Unset = no. */
 export function expandsOnTab(settings: Pick<SnipSidianSettings, "expansion">): boolean {
     return settings.expansion?.onTab === true;
+}
+
+let cleanedFrom = DEFAULT_SEPARATORS;
+let cleaned = DEFAULT_SEPARATORS;
+
+/**
+ * B-258: the characters that end a word, besides whitespace. In prefix mode the prefix character always is one: the
+ * engine finds the prefix by stopping at it. Runs for every character of a lookup, so the cleaned text is kept:
+ * the same input is not cleaned again.
+ */
+export function effectiveSeparators(settings: Pick<SnipSidianSettings, "expansion">): string {
+    const raw = settings.expansion?.separators;
+    let chars = DEFAULT_SEPARATORS;
+    if (typeof raw === "string") {
+        if (raw !== cleanedFrom) {
+            cleanedFrom = raw;
+            cleaned = cleanSeparators(raw);
+        }
+        chars = cleaned;
+    }
+    const prefix = effectivePrefix(settings);
+    if (prefix === undefined || chars.includes(prefix)) return chars;
+    return chars + prefix;
 }

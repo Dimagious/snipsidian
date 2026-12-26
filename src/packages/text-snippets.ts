@@ -14,10 +14,18 @@ import {
     describeEmojiProblem,
     findInvisibleTriggerChar,
     isBadTrigger,
+    isCompoundTrigger,
+    isWordlessTrigger,
+    WORDLESS_TRIGGER_MESSAGE,
+    isSelectionTrigger,
+    isSelectionTriggerWith,
+    RESERVED_TRIGGER,
+    RESERVED_TRIGGER_MESSAGE,
+    selectionCharsetProblem,
     matchesTriggerCharset,
     normalizeTrigger,
 } from "../engine/triggers";
-import { DEFAULT_DELIMITERS } from "../shared/delimiters";
+import { DEFAULT_SEPARATORS, cleanSeparators } from "../shared/delimiters";
 import { INSTALL_MAX_REPLACEMENT_LEN, INSTALL_MAX_TRIGGER_LEN } from "../services/package-validator";
 
 /** Id of the abandoned "Text Snippets" community plugin (B-174). */
@@ -45,10 +53,13 @@ export interface TextSnippetsImportResult {
     snippets: Record<string, string>;
     skipped: TextSnippetsSkip[];
     warnings: TextSnippetsWarning[];
-    /** Import-wide remarks that belong to no single snippet (today: the
-     *  source plugin's custom word delimiters). Plain text made here,
-     *  never from the file. */
+    /** Import-wide remarks that belong to no single snippet (today: how
+     *  triggers with spaces expand). Plain text made here, never from the
+     *  file. */
     notes: string[];
+    /** B-258: the word delimiters set there, as Snipsy separators. Absent
+     *  when they are that plugin's defaults. */
+    separators?: string;
 }
 
 /** Defaults of the source plugin (`main.ts` v0.1.2). */
@@ -56,9 +67,6 @@ const DEFAULT_END = "$end$";
 const DEFAULT_NEWLINE = "$nl$";
 const DEFAULT_STOP = "$tb$";
 const DEFAULT_PASTE = "$pst$";
-
-/** Default `wordDelimiters` of the source plugin (`main.ts` v0.1.2). */
-const DEFAULT_WORD_DELIMITERS = "$()[]{}<>,.!?;:'\"\\/";
 
 /** Snipsy fields are `$1`..`$9`. */
 const MAX_STOPS = 9;
@@ -238,28 +246,72 @@ function translateReplacement(
 
 /** Returns a skip reason when Snipsy can't take this trigger, else null.
  *  Mirrors what `validatePackageForInstall` rejects per trigger with
- *  `allowUnicode` on (the import opts in), so one
+ *  `allowUnicode` and `allowSelectionTriggers` on (the import opts in), so one
  *  bad trigger is reported here instead of failing the whole import. */
 function triggerProblem(trigger: string): string | null {
     if (trigger.length === 0) return "empty trigger";
     if (trigger.length > MAX_TRIGGER_LEN) return `trigger is longer than ${MAX_TRIGGER_LEN} characters`;
     if (SINGLE_STRUCTURAL_TRIGGER_RE.test(trigger)) return `trigger not allowed: ${SINGLE_STRUCTURAL_TRIGGER_MESSAGE}`;
     if (BLOCK_MARKER_TRIGGER_RE.test(trigger)) return `trigger not allowed: ${BLOCK_MARKER_TRIGGER_MESSAGE}`;
-    if (isBadTrigger(trigger)) return "trigger contains spaces, separators or characters Snipsy can't use";
+    if (trigger === RESERVED_TRIGGER) return `trigger ${RESERVED_TRIGGER_MESSAGE}`;
+    if (isWordlessTrigger(trigger)) return `trigger ${WORDLESS_TRIGGER_MESSAGE}`;
+    if (isBadTrigger(trigger)) return "trigger contains /, \\, $, a tab or a special space, which Snipsy can't use";
     const invisible = findInvisibleTriggerChar(trigger);
     if (invisible) return `trigger contains an invisible character (${invisible})`;
     const emojiProblem = describeEmojiProblem(trigger);
     if (emojiProblem) return emojiProblem;
+    if (isCompoundTrigger(trigger)) {
+        const problem = selectionCharsetProblem(trigger, true);
+        return problem === null ? null : `trigger ${problem}`;
+    }
     if (!matchesTriggerCharset(trigger, true)) return `trigger can only contain ${TRIGGER_CHARSET_UNICODE_DESCRIPTION}`;
     return null;
 }
 
-/** Snipsy's word separators are fixed; say so when the source plugin's
- *  were customised, so nothing is silently different. */
-function delimiterNotes(wordDelimiters: unknown): string[] {
-    if (typeof wordDelimiters !== "string" || wordDelimiters === DEFAULT_WORD_DELIMITERS) return [];
-    const list = DEFAULT_DELIMITERS.filter((d) => d.trim().length > 0).join(" ");
-    return [`Snipsy uses its own word separators (space, Tab, Enter and ${list}), not the delimiters set in Text Snippets`];
+/** In the default `wordDelimiters` of the source plugin, not in Snipsy's default separators: `$ < > \ /`. */
+const EXTRA_DEFAULT_DELIMITERS = "$<>\\/";
+
+/**
+ * B-258: the source plugin's `wordDelimiters` as Snipsy separators, or
+ * `undefined` when they come to Snipsy's own default. Its defaults also hold
+ * `$ < > \ /`; those are always left out, even from a set someone changed,
+ * because `<` and `>` would turn off arrows such as `->` for a person who only
+ * added `-`. A character that was added is kept; one that was removed stays gone.
+ */
+export function customSeparators(wordDelimiters: unknown): string | undefined {
+    if (typeof wordDelimiters !== "string") return undefined;
+    const chars = Array.from(cleanSeparators(wordDelimiters))
+        .filter((ch) => !EXTRA_DEFAULT_DELIMITERS.includes(ch))
+        .join("");
+    return sameCharacters(chars, DEFAULT_SEPARATORS) ? undefined : chars;
+}
+
+/** Two sets of characters, each without repeats: equal whatever the order. */
+export function sameCharacters(a: string, b: string): boolean {
+    return a.length === b.length && Array.from(a).every((ch) => b.includes(ch));
+}
+
+const SELECTION_NOTE_RE = /^\d+ triggers? (?:has|have) spaces or separators: /;
+
+/** B-257: these came across but typing will not expand them, so say how to. */
+function selectionNotes(triggers: Iterable<string>, separators?: string): string[] {
+    const isSep = separators === undefined ? isSelectionTrigger : (key: string): boolean =>
+        isSelectionTriggerWith(key, (ch) => /^\s$/.test(ch) || separators.includes(ch));
+    const count = Array.from(triggers).filter(isSep).length;
+    if (count === 0) return [];
+    return [
+        `${count} trigger${count === 1 ? " has" : "s have"} spaces or separators: select the text and run "Expand trigger at cursor", or press Tab with "Expand on Tab" on`,
+    ];
+}
+
+/**
+ * The parser counts the phrase triggers it found; a later step can drop some (a trigger another group already
+ * holds, one the install gate refuses). Replaces that count in `notes` with one over the triggers that are
+ * really imported, so the note never promises more than was written. `separators`: count with these characters
+ * (plus whitespace) instead of the ones in effect, for the set the import preview offers.
+ */
+export function withSelectionNotes(notes: readonly string[], imported: Iterable<string>, separators?: string): string[] {
+    return [...selectionNotes(imported, separators), ...notes.filter((note) => !SELECTION_NOTE_RE.test(note))];
 }
 
 function preview(record: string): string {
@@ -375,5 +427,11 @@ export function textSnippetsDataToSnippets(jsonText: string): TextSnippetsImport
     const snippets = Object.fromEntries(
         Array.from(found, ([trigger, { replace }]): [string, string] => [trigger, replace]),
     );
-    return { snippets, skipped, warnings: warningList, notes: delimiterNotes(obj.wordDelimiters) };
+    return {
+        snippets,
+        skipped,
+        warnings: warningList,
+        notes: selectionNotes(found.keys()),
+        separators: customSeparators(obj.wordDelimiters),
+    };
 }

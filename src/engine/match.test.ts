@@ -415,3 +415,22 @@ describe("findTrigger: composed-form fallback", () => {
         expect(findTrigger(at(`x ${typed}`, ";"), dict, delims)).toBeNull();
     });
 });
+
+describe("findTrigger: selected text", () => {
+    const selected = (text: string) => ({
+        textBefore: text,
+        textAfter: "",
+        lastTyped: " ",
+        sepCh: text.length,
+        fromCh: 0
+    });
+
+    it("expands a selected phrase key", () => {
+        expect(findTrigger(selected("e.g."), { "e.g.": "for example" }, delims)).toEqual({ trigger: "e.g.", fromCh: 0, toCh: 4 });
+    });
+
+    it("does not expand a wordless key such as a hand-edited `...` when it is selected", () => {
+        expect(findTrigger(selected("..."), { "...": "x" }, delims)).toBeNull();
+        expect(findTrigger(selected("?!"), { "?!": "x" }, delims)).toBeNull();
+    });
+});

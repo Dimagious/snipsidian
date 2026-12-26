@@ -1,4 +1,5 @@
 import { MAX_PATTERN_RULES } from "../engine/patterns";
+import { RESERVED_TRIGGER } from "../engine/triggers";
 import type { PatternMode, PatternRule } from "../engine/types";
 import type { SnipSidianSettings } from "../types";
 import { isRecordOfString } from "../shared/guards";
@@ -13,7 +14,8 @@ import { appendRule, canAddRules, isRuleObject, newPatternId, patternsUnreadable
  * older Snipsy refuse the whole file ("Invalid JSON"), so the rules travel as ONE more string entry: the rule list
  * as JSON text, under a key no trigger can have.
  *
- * `PATTERNS_EXPORT_KEY` holds a space, which is forbidden in a trigger and a separator, so:
+ * `PATTERNS_EXPORT_KEY` is reserved (`isBadTrigger` refuses it as a trigger, B-257), and it holds a space, which no
+ * trigger could before that, so:
  *   - Snipsy 1.7.0 and later (S-014 gate) lists it as a skipped key and writes nothing for it;
  *   - Snipsy before 1.7.0 stores it as a snippet that can never fire (a trigger with a space is never matched).
  * The import also accepts a top-level `patterns` array (the shape the ADR first sketched), so a hand-written file works.
@@ -21,7 +23,7 @@ import { appendRule, canAddRules, isRuleObject, newPatternId, patternsUnreadable
  * Pure: no Obsidian, no DOM. Every import goes through `planJsonPatternImport`, which is the S-009 limit check for
  * this write path: the S-015 pattern gate per rule, unique ids, the 100 rule cap.
  */
-export const PATTERNS_EXPORT_KEY = "snipsy patterns";
+export const PATTERNS_EXPORT_KEY = RESERVED_TRIGGER;
 
 /**
  * Entries of an incoming list that are looked at at all. A file past the cap cannot add more than the cap, and every

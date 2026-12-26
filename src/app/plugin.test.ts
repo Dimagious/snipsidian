@@ -185,6 +185,19 @@ describe("app/plugin", () => {
         });
     });
 
+    it("the word separators follow the settings from load on, no reload needed (B-258)", async () => {
+        const { DEFAULT_SEPARATORS, isSeparator, readSeparatorsFrom } = await import("../shared/delimiters");
+        const plugin = makePlugin(makeApp());
+        await plugin.onload();
+        try {
+            expect([isSeparator("."), isSeparator("-")]).toEqual([true, false]);
+            plugin.settings.expansion = { separators: "-" };
+            expect([isSeparator("."), isSeparator("-")]).toEqual([false, true]);
+        } finally {
+            readSeparatorsFrom(() => DEFAULT_SEPARATORS);
+        }
+    });
+
     it("no command ships a default hotkey", async () => {
         const plugin = makePlugin(makeApp());
         await plugin.onload();

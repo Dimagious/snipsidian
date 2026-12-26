@@ -268,7 +268,7 @@ describe("ImportPreviewModal: rejected keys (B-177)", () => {
         expect(text).toContain("-");
         expect(text).toContain("would rewrite Markdown lists");
         expect(text).toContain("a$b");
-        expect(text).toContain("characters Snipsy can't use");
+        expect(text).toContain("which Snipsy can't use");
     });
 
     it("keeps listing them in replace mode and counts only writable keys on the button", () => {

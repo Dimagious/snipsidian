@@ -32,6 +32,12 @@ export type ExpandInput = {
     /** ch-index of the separator on the current line */
     sepCh: number;
     /**
+     * B-257: the text from here to `sepCh` was selected and is the candidate
+     * as it stands. Set only to look up a trigger that typing cannot fire
+     * (`isSelectionTrigger`: it has a space or a separator).
+     */
+    fromCh?: number;
+    /**
      * B-137: opt-in trigger-prefix mode. `undefined`/empty = off
      * (current behavior, byte-identical). When set to a single
      * character (e.g. `:` or `;`), `findTrigger` additionally

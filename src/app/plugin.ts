@@ -6,10 +6,11 @@ import type { SnipSidianSettings } from "../types";
 import { codeDictOf, getDict, getAllSnippetsFlat } from "../store/snippets";
 import { getCompiledPatterns, patternsSignature } from "../store/patterns";
 import { patternHealth, type CompiledPatterns, type PatternHealth } from "../engine/patterns";
-import { effectivePrefix, expandsOnTab, expandsOnType } from "../store/expansion-mode";
+import { effectivePrefix, effectiveSeparators, expandsOnTab, expandsOnType } from "../store/expansion-mode";
 import { isTextSnippetsData } from "../store/migrations";
 import { backupOriginalData, migrateTextSnippetsData } from "./text-snippets-migration";
 import { sanitizeForNotice } from "../shared/notice-text";
+import { readSeparatorsFrom } from "../shared/delimiters";
 import { SnippetPickerService } from "../core/snippet-picker";
 import { openSnippetPickerModal } from "../ui/components/SnippetPickerModal";
 import { openAddSnippetFromSelection } from "../ui/components/AddFromSelection";
@@ -47,6 +48,7 @@ export default class HotstringsPlugin extends Plugin {
 
     async onload() {
         await this.loadSettings();
+        readSeparatorsFrom(() => effectiveSeparators(this.settings));
         this.reportRefusedPatterns();
         // B-218: keeps the Daily notes format (for `{{notedate:FMT}}`) cached, off the keystroke hot path.
         watchDailyNotesFormat(this);

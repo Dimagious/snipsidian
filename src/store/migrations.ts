@@ -1,3 +1,4 @@
+import { customSeparators } from "../packages/text-snippets";
 import type { RawSettingsData } from "../services/package-types";
 
 export type Migration = (raw: RawSettingsData) => RawSettingsData;
@@ -28,8 +29,14 @@ export function isTextSnippetsData(value: unknown): value is Record<string, unkn
  * B-254: Text Snippets options -> Snipsy's manual expansion mode (B-255).
  * `useTab` defaults to on there, so only an explicit `false` turns Tab off;
  * Space expansion (`useSpace`, default off) is the one thing that maps to
- * "expand while typing".
+ * "expand while typing". Changed word delimiters become the word separators
+ * (B-258).
  */
-export function textSnippetsExpansion(data: Record<string, unknown>): { onType: boolean; onTab: boolean } {
-    return { onType: data.useSpace === true, onTab: data.useTab !== false };
+export function textSnippetsExpansion(data: Record<string, unknown>): { onType: boolean; onTab: boolean; separators?: string } {
+    const separators = customSeparators(data.wordDelimiters);
+    return {
+        onType: data.useSpace === true,
+        onTab: data.useTab !== false,
+        ...(separators === undefined ? {} : { separators }),
+    };
 }
