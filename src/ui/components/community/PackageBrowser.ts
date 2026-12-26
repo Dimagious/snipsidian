@@ -14,6 +14,7 @@ import {
 } from "../../../core/install-plan";
 import { commitSnippets } from "../../../core/commit-snippets";
 import { renderSettingGroup } from "../../utils/setting-group";
+import { dropEmptyCodeGroups } from "../../utils/group-utils";
 import { formatTriggerList, sanitizeForNotice } from "../../../shared/notice-text";
 
 interface PackageItem {
@@ -596,6 +597,8 @@ export class PackageBrowser {
                         packageGroup,
                         this.plugin.settings.snippets,
                     );
+                    // B-168: the pack's group is gone; its "In code" switch goes with it.
+                    dropEmptyCodeGroups(this.plugin.settings, [packageGroup]);
                     await this.plugin.saveSettings();
                     // B-034 (finding #7): same untrusted-`pkg.label`
                     // rationale as `installPackage`'s guard above.

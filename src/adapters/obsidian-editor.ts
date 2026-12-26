@@ -15,7 +15,7 @@ import { readClipboardSafe } from "./clipboard";
 import { formatNoteDate } from "./daily-notes";
 import { expand } from "../engine";
 import { expandInstant, expandPatternHit } from "../engine/expand";
-import { shouldExpandHere } from "../engine/guards";
+import { isCodeContext, shouldExpandHere } from "../engine/guards";
 import { findTrigger } from "../engine/match";
 import { matchPatterns, matchPatternsInOrder, type CompiledRule, type PatternMatch } from "../engine/patterns";
 import type { Dict, EditPlan, ExpandContext, ExpandInput, FieldStops } from "../engine/types";
@@ -85,12 +85,42 @@ export function makeContext(
         isInCode: isFence || isInline,
         isInMath: isMath,
         isInFrontmatter: isFront,
+        // B-168: a fence has no opener on the line: there a backtick or `$` is text (`$HOME`).
+        opener: isFence ? undefined : isInline ? "`" : isMath ? "$" : undefined,
         filename,
         basename,
         now,
         formatDate: formatWithMoment,
         formatNoteDate: (format) => formatNoteDate(basename, format),
         readClipboard
+    };
+}
+
+/**
+ * B-168: the groups that opted in to code and math. `any` is the O(1) check
+ * (is there a group at all, so is the place worth looking at); `build` makes
+ * the dictionary and is called only when the caret is in code or math, so
+ * ordinary typing pays nothing for the setting. `build` returns `undefined`
+ * when no group is usable.
+ */
+export type CodeDict = { any(): boolean; build(): Dict | undefined };
+
+/** Which snippets and rules apply at the caret, and the context to expand them with. */
+type Scope = { dict: Dict; patterns: readonly CompiledRule[]; ctx: ExpandContext; opener?: string };
+
+/**
+ * B-168: outside code and math everything applies. Inside, only the groups
+ * that opted in; with none the context is returned as it is, and the engine's
+ * guard refuses it as before.
+ */
+function scopeAt(ctx: ExpandContext, dict: Dict, patterns: readonly CompiledRule[], codeDict: CodeDict | undefined): Scope {
+    const own = codeDict?.any() && isCodeContext(ctx) ? codeDict.build() : undefined;
+    if (!own) return { dict, patterns, ctx };
+    return {
+        dict: own,
+        patterns: patterns.filter((rule) => rule.inCode === true),
+        ctx: { ...ctx, codeOptIn: true },
+        opener: ctx.opener,
     };
 }
 
@@ -237,6 +267,8 @@ export async function tryExpandAtSeparator(
         prefix?: string;
         /** ADR-0008: compiled pattern rules, tried after a literal miss, top to bottom. */
         patterns?: readonly CompiledRule[];
+        /** B-168: the snippets that may expand inside code and math. Absent = none. */
+        codeDict?: CodeDict;
         /** ADR-0008: the update was a single typed character: instant rules may match through the typed
          *  separator. Ignored for Enter (the caret is on the next line). */
         instant?: boolean;
@@ -293,13 +325,13 @@ export async function tryExpandAtSeparator(
     // typing, press Enter, or click elsewhere. `applyEditPlan` must
     // apply the plan to THIS line, not whatever line the cursor ends
     // up on after the await.
-    const input = makeExpandInput(editor, sepCh, lastTyped, targetLine, deps.prefix);
-    const ctx = makeContext(editor, deps.filename, deps.now, deps.readClipboard, targetLine, ctxCh, deps.basename);
+    const here = makeContext(editor, deps.filename, deps.now, deps.readClipboard, targetLine, ctxCh, deps.basename);
+    const { dict: usable, patterns, ctx, opener } = scopeAt(here, dict, deps.patterns ?? [], deps.codeDict);
+    const input: ExpandInput = { ...makeExpandInput(editor, sepCh, lastTyped, targetLine, deps.prefix), opener };
 
-    const patterns = deps.patterns ?? [];
     return expandAndApply(
         editor,
-        () => expand(input, dict, ctx, wordDelimiters(), patterns, deps.instant === true && !isNewlineSeparator),
+        () => expand(input, usable, ctx, wordDelimiters(), patterns, deps.instant === true && !isNewlineSeparator),
         targetLine,
         lineText,
         // B-246: the kept separator is the whole inserted `"\n" + marker`, the engine still sees a plain `"\n"`.
@@ -433,6 +465,8 @@ export async function tryExpandAtCursor(
         prefix?: string;
         /** ADR-0008: compiled pattern rules (separator mode is tried). */
         patterns?: readonly CompiledRule[];
+        /** B-168: the snippets that may expand inside code and math. Absent = none. */
+        codeDict?: CodeDict;
         manual?: boolean;
         /**
          * What `canExpandAtCursor` just found (the Tab key): used as is, so the rules are not run a second time and
@@ -442,15 +476,17 @@ export async function tryExpandAtCursor(
         prepared?: CursorExpansion;
     },
 ): Promise<ExpansionResult | undefined> {
-    const at = deps.prepared ?? planCursorExpansion(editor, dict, deps.prefix, deps.patterns ?? [], deps.manual === true);
+    const at = deps.prepared ?? planCursorExpansion(editor, dict, deps.prefix, deps.patterns ?? [], deps.manual === true, deps.codeDict);
     if (!at) return undefined;
-    const ctx = makeContext(editor, deps.filename, deps.now, deps.readClipboard, at.cursor.line, at.input.sepCh, deps.basename);
+    const here = makeContext(editor, deps.filename, deps.now, deps.readClipboard, at.cursor.line, at.input.sepCh, deps.basename);
+    const ctx: ExpandContext = at.codeDict ? { ...here, codeOptIn: true } : here;
+    const usable = at.codeDict ?? dict;
     const hit = at.hit;
     // No `pairCloser`: a command or Tab never takes an auto-paired closer (only the typing path knows one was inserted).
     return expandAndApply(
         editor,
         // A literal trigger runs through `expand` without rules (it found it already); a rule hit is expanded as found.
-        () => (hit ? expandPatternHit(at.input, ctx, hit) : expand(at.input, dict, ctx)),
+        () => (hit ? expandPatternHit(at.input, ctx, hit) : expand(at.input, usable, ctx)),
         at.cursor.line,
         at.lineText,
         "",
@@ -476,11 +512,18 @@ export function canExpandAtCursor(
     prefix?: string,
     /** ADR-0008: compiled pattern rules; a literal trigger wins, then the rules in list order (as `expand` does). */
     patterns: readonly CompiledRule[] = [],
+    /** B-168: the snippets that may expand inside code and math. Absent = none. */
+    codeDict?: CodeDict,
 ): CursorExpansion | undefined {
     // The line alone first (cheap): the context below scans the note for frontmatter, fences and math.
-    const plan = planCursorExpansion(editor, dict, prefix, patterns, true);
+    const plan = planCursorExpansion(editor, dict, prefix, patterns, true, codeDict);
     if (!plan) return undefined;
-    const ctx = makeContext(editor, undefined, clock.now(), undefined, plan.cursor.line, plan.input.sepCh);
+    if (plan.codeDict) return plan; // found among the groups that opted in, with the context already checked
+    // The scan the plan already made, when it was taken at the same place: not a third pass over the note.
+    const ctx =
+        plan.here?.line === plan.cursor.line && plan.here.ch === plan.input.sepCh
+            ? plan.here.ctx
+            : makeContext(editor, undefined, clock.now(), undefined, plan.cursor.line, plan.input.sepCh);
     return shouldExpandHere(ctx) ? plan : undefined;
 }
 
@@ -490,11 +533,19 @@ export type CursorExpansion = CursorInput & {
     literal: boolean;
     /** ADR-0008: the separator rule that matched when there is no literal trigger. */
     hit?: PatternMatch;
+    /** B-168: the caret is in code or math and this is the dictionary of the groups that opted in, the one the
+     *  trigger was found in. */
+    codeDict?: Dict;
+    /** The context `planCursorExpansion` already computed (a group opted in) and where: reused, not scanned again. */
+    here?: { line: number; ch: number; ctx: ExpandContext };
 };
 
 /**
- * The line-only part of "is there something to expand at the caret": the input, then a literal trigger, then
- * (manual path and the command) the separator rules top to bottom. No Markdown context, no async.
+ * What expanding at the caret would do. B-168: with a group that opted in to
+ * code, the place is checked first, because in code and math the lookup itself
+ * differs (their snippets and rules only, and the opening backtick or `$`
+ * starts a word). Without one (the default) that check costs nothing and the
+ * caller's guard refuses code and math.
  */
 function planCursorExpansion(
     editor: Editor,
@@ -502,8 +553,38 @@ function planCursorExpansion(
     prefix: string | undefined,
     patterns: readonly CompiledRule[],
     manual: boolean,
+    codeDict?: CodeDict,
 ): CursorExpansion | undefined {
-    const at = cursorExpansionInput(editor, dict, prefix, manual);
+    // O(1) first: with no group opted in (the default) the three-pass context scan is not paid at all.
+    if (codeDict?.any()) {
+        const cursor = editor.getCursor();
+        const here = makeContext(editor, undefined, clock.now(), undefined, cursor.line, cursor.ch);
+        // The dictionary is built only where it is used: Tab in prose never pays for it.
+        const own = isCodeContext(here) ? codeDict.build() : undefined;
+        if (own) {
+            const scope = scopeAt(here, dict, patterns, { any: () => true, build: () => own });
+            const found = planOnLine(editor, scope.dict, prefix, scope.patterns, manual, scope.opener);
+            return found && { ...found, codeDict: own };
+        }
+        const found = planOnLine(editor, dict, prefix, patterns, manual);
+        return found && { ...found, here: { line: cursor.line, ch: cursor.ch, ctx: here } };
+    }
+    return planOnLine(editor, dict, prefix, patterns, manual);
+}
+
+/**
+ * The line-only part of "is there something to expand at the caret": the input, then a literal trigger, then
+ * (manual path and the command) the separator rules top to bottom. No Markdown context, no async.
+ */
+function planOnLine(
+    editor: Editor,
+    dict: Dict,
+    prefix: string | undefined,
+    patterns: readonly CompiledRule[],
+    manual: boolean,
+    opener?: string,
+): CursorExpansion | undefined {
+    const at = cursorExpansionInput(editor, dict, prefix, manual, opener);
     if (!at) return undefined;
     if (findTrigger(at.input, dict) !== null) return { ...at, literal: true };
     // A selection reaches here only as a literal trigger (`cursorExpansionInput` takes nothing else), which won
@@ -538,7 +619,10 @@ function cursorExpansionInput(
     dict: Dict,
     prefix: string | undefined,
     manual: boolean,
+    /** B-168: see `ExpandInput.opener`. The closing one ends a word as well (auto-pairing puts it at the caret). */
+    opener?: string,
 ): CursorInput | undefined {
+    const isEdge = (ch: string): boolean => isSeparator(ch) || ch === opener;
     const selection = editor.getSelection();
     const cursor = editor.getCursor();
     const lineText = editor.getLine(cursor.line) ?? "";
@@ -550,6 +634,7 @@ function cursorExpansionInput(
         lastTyped: "\n",
         sepCh,
         prefix,
+        opener,
     });
 
     if (selection) {
@@ -576,13 +661,13 @@ function cursorExpansionInput(
     let sepCh = cursor.ch;
     let moveCaretToEnd = false;
     const after = lineText[cursor.ch];
-    if (after !== undefined && !isSeparator(after)) {
+    if (after !== undefined && !isEdge(after)) {
         // Inside a word (`sig|nature`) typing would not expand. Manual mode
         // takes the whole word around the caret, but only from strictly
         // inside it (a word character right before the caret too).
         const before = cursor.ch > 0 ? lineText[cursor.ch - 1] : undefined;
-        if (!manual || before === undefined || isSeparator(before)) return undefined;
-        while (sepCh < lineText.length && !isSeparator(lineText[sepCh] ?? " ")) sepCh++;
+        if (!manual || before === undefined || isEdge(before)) return undefined;
+        while (sepCh < lineText.length && !isEdge(lineText[sepCh] ?? " ")) sepCh++;
         moveCaretToEnd = true;
     } else if (cursor.ch === 0) {
         return undefined;
@@ -607,6 +692,8 @@ export async function tryExpandInstant(
         readClipboard?: () => Promise<string>;
         /** The closer the editor's auto-pair inserted right after the caret in this update. */
         pairCloser?: PairedCloser;
+        /** B-168: whether any group opted in to code and math (its rules carry `inCode`). Absent = none. */
+        codeDict?: CodeDict;
     },
 ): Promise<ExpansionResult | undefined> {
     if (editor.getSelection()) return undefined;
@@ -620,9 +707,13 @@ export async function tryExpandInstant(
     // This runs after EVERY typed character: look at the tail first and build the context (it scans the note for
     // frontmatter, fences and math) only for a match.
     // The match is handed on, so the rule's regex runs once per hit.
-    const hit = matchPatterns(textBefore, patterns, "instant");
+    const first = matchPatterns(textBefore, patterns, "instant");
+    if (!first) return undefined;
+    const here = makeContext(editor, deps.filename, deps.now, deps.readClipboard, cursor.line, cursor.ch, deps.basename);
+    const { patterns: usable, ctx } = scopeAt(here, {}, patterns, deps.codeDict);
+    // B-168: in code the first match may be a rule that stays quiet there: look again among the ones that opted in.
+    const hit = usable.includes(first.rule) ? first : matchPatterns(textBefore, usable, "instant");
     if (!hit) return undefined;
-    const ctx = makeContext(editor, deps.filename, deps.now, deps.readClipboard, cursor.line, cursor.ch, deps.basename);
     return expandAndApply(
         editor,
         () => expandInstant(textBefore, ctx, hit),

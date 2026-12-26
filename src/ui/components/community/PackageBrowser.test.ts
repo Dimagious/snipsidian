@@ -231,6 +231,16 @@ describe("PackageBrowser — uninstall (B-142)", () => {
         expect(plugin.settings.snippets["Markdown Essentials/todo"]).toBeUndefined();
     });
 
+    it("drops the pack group's 'In code' switch (B-168) and keeps other groups' switches", async () => {
+        const { root } = await mountInstalled();
+        plugin.settings.codeGroups = ["Markdown Essentials", "Other Pack"];
+        rowButton(packageRow(root, "Markdown Essentials"), "Uninstall").click();
+        modalButton("Uninstall").click();
+        await flush();
+
+        expect(plugin.settings.codeGroups).toEqual(["Other Pack"]);
+    });
+
     it("cancelling the uninstall confirm modal writes nothing", async () => {
         const { root } = await mountInstalled();
         const before = JSON.stringify(plugin.settings.snippets);

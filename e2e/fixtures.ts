@@ -23,6 +23,7 @@ const PLUGIN_ID = "snipsidian";
 interface SnipsySettings {
     snippets: Record<string, string>;
     expansion?: { highlight?: boolean };
+    codeGroups?: string[];
 }
 
 /** The Snipsy instance as `app.plugins.plugins[id]` holds it: the kit's `PluginInstance` plus what the plugin adds. */
