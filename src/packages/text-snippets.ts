@@ -4,7 +4,7 @@
 // Pure: no Obsidian imports, no I/O. The caller reads the file; this
 // module only turns its text into snippets plus honest skip/warning
 // reports, mirroring `espanso.ts` (B-139).
-import { MAX_TABSTOP, codeRanges, escapeLiteralTabstops, explicitTabstop } from "../engine/placeholders";
+import { MAX_TABSTOP, codeRanges, escapeLiteralTabstops, explicitTabstop, findExplicitTabstop, mapTabstops } from "../engine/placeholders";
 import {
     SINGLE_STRUCTURAL_TRIGGER_MESSAGE,
     SINGLE_STRUCTURAL_TRIGGER_RE,
@@ -166,6 +166,11 @@ function translateReplacement(
         return STOP_MARK;
     });
     const warnings: string[] = [];
+    // Snipsy reads `{{tab:N}}` as a field, with a number of its own that can repeat one given to a stop marker.
+    const literalStop = findExplicitTabstop(translated);
+    if (literalStop !== undefined) {
+        warnings.push(`"${literalStop}" in the text becomes a Tab stop in Snipsy`);
+    }
     if (translated.includes(STOP_MARK)) {
         const escaped = escapeLiteralTabstops(translated);
         if (escaped !== translated) {
@@ -316,9 +321,13 @@ export function textSnippetsDataToSnippets(jsonText: string): TextSnippetsImport
             skipped.push({ trigger, reason: "sample snippet from the Text Snippets plugin" });
             continue;
         }
-        // Only cursor markers / stops insert nothing, same as an empty record.
-        if (text.length === 0 || /^(?:\$\||\$[1-9])+$/.test(text)) {
+        if (text.length === 0) {
             skipped.push({ trigger, reason: "empty replacement" });
+            continue;
+        }
+        // Only cursor markers and stops (`$N` or `{{tab:N}}`) insert nothing; the engine decides what a stop is.
+        if (mapTabstops(text, () => "").split("$|").join("").length === 0) {
+            skipped.push({ trigger, reason: "only tab stops, nothing to insert" });
             continue;
         }
         if (text.length > INSTALL_MAX_REPLACEMENT_LEN) {

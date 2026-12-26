@@ -85,18 +85,28 @@ export function codeRanges(text: string): Array<[number, number]> {
  * `$N` is skipped in code and an escaped `\$N` becomes a literal `$N`; an
  * explicit `{{tab:N}}` is a tabstop everywhere.
  */
-export function mapTabstops(text: string, onStop: (n: number) => string): string {
+export function mapTabstops(text: string, onStop: (n: number, index: number, length: number) => string): string {
     if (!text.includes("$") && !text.includes("{{tab:")) return text;
     const ranges = codeRanges(text);
     let r = 0;
     return text.replace(TABSTOP_RE, (whole: string, explicit: string | undefined, esc: string | undefined, n: string, index: number) => {
-        if (explicit !== undefined) return onStop(Number(explicit));
+        if (explicit !== undefined) return onStop(Number(explicit), index, whole.length);
         while (r < ranges.length && (ranges[r]?.[1] ?? 0) <= index) r++;
         const range = ranges[r];
         if (range && index >= range[0] && index < range[1]) return whole;
         if (esc) return `$${n}`;
-        return onStop(Number(n));
+        return onStop(Number(n), index, whole.length);
     });
+}
+
+/** The fields of `text` as `mapTabstops` reads them (the picker preview shows exactly these). */
+export function findTabstops(text: string): Array<{ n: number; index: number; length: number }> {
+    const found: Array<{ n: number; index: number; length: number }> = [];
+    mapTabstops(text, (n, index, length) => {
+        found.push({ n, index, length });
+        return "";
+    });
+    return found;
 }
 
 /**

@@ -101,7 +101,7 @@ describe("B-266 literal path: a dollar amount stays text", () => {
 });
 
 describe("B-266 literal path: placeholders written as plain text are skipped", () => {
-    it.each(["$date", "$time", "$filename", "$clipboard"])("plain %s", (token) => {
+    it.each(["$date", "$time", "$filename", "$clipboard", "{{tab:1}}"])("plain %s", (token) => {
         const skip = skipOf(literal(`due ${token} ok`));
         expect(skip.trigger).toBe("t");
         expect(skip.reason).toContain(`"${token}"`);

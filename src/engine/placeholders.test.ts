@@ -7,6 +7,7 @@ import {
     escapeLiteralTabstops,
     explicitTabstop,
     findExplicitTabstop,
+    findTabstops,
     findFormattedTokens,
     findVariableTokens,
     mapTabstops,
@@ -326,6 +327,22 @@ describe("{{tab:N}}: a field wherever it stands", () => {
         const r = await applyPlaceholders("a{{tab:1}}b{{tab:2}}5 \\{{tab:3}}x", ctx);
         expect(r.text).toBe("ab5 \\x");
         expect(r.fields).toEqual([1, 2, 5]);
+    });
+
+    it("fields 10 to 99 are walked by number, after the single digits", async () => {
+        const r = await applyPlaceholders("a{{tab:99}}b{{tab:10}}c$1 {{tab:11}}", ctx);
+        expect(r.text).toBe("abc ");
+        expect(r.fields).toEqual([3, 2, 4, 1]);
+        const all = await applyPlaceholders(Array.from({ length: 99 }, (_, i) => `x{{tab:${99 - i}}}`).join(""), ctx);
+        expect(all.fields).toEqual(Array.from({ length: 99 }, (_, i) => 99 - i));
+    });
+
+    it("findTabstops gives number, index and length, and skips what is text", () => {
+        expect(findTabstops("`$1` \\$2 $3 a{{tab:12}}b $10 `{{tab:4}}`")).toEqual([
+            { n: 3, index: 9, length: 2 },
+            { n: 12, index: 13, length: 10 },
+            { n: 4, index: 30, length: 9 },
+        ]);
     });
 
     it("shares one order with the bare form, by number", async () => {

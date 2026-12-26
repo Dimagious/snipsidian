@@ -217,16 +217,21 @@ describe("textSnippetsDataToSnippets: markers", () => {
         const ctx = { isInCode: false, isInMath: false, isInFrontmatter: false, now: new Date("2026-12-26T10:00:00") };
         for (const [i, record] of records.entries()) {
             const imported = textSnippetsDataToSnippets(data(`t${i} : ${record}`));
-            // What Text Snippets leaves in the note once Tab has eaten every marker, and where its stops were.
+            // What Text Snippets leaves in the note once Tab has eaten every marker, and where its stops and its end marker were.
             const source = record.split("$nl$").join("\n");
             const stops: number[] = [];
+            let end: number | undefined;
             const plain = source.split(/(\$tb\$|\$end\$)/).reduce((acc, piece) => {
                 if (piece === "$tb$") stops.push(acc.length);
+                if (piece === "$end$") end ??= acc.length;
                 return piece === "$tb$" || piece === "$end$" ? acc : acc + piece;
             }, "");
             const got = await applyPlaceholders(imported.snippets[`t${i}`] ?? "", ctx);
             expect(got.text, record).toBe(plain);
-            expect((got.fields ?? []).slice(0, stops.length), record).toEqual(stops);
+            // One stop plus an end marker: the end is field 2. Otherwise it is the final caret.
+            const lone = stops.length === 1 && end !== undefined;
+            expect(got.fields, record).toEqual(lone ? [...stops, end] : stops);
+            expect(got.finalDelta, record).toBe(lone ? undefined : end);
             expect(imported.warnings.filter((w) => !w.message.startsWith("literal")), record).toEqual([]);
         }
     });
@@ -391,7 +396,7 @@ describe("textSnippetsDataToSnippets: skips", () => {
         expect(r.skipped.map((s) => s.reason)).toEqual([
             "empty trigger",
             "empty replacement",
-            "empty replacement",
+            "only tab stops, nothing to insert",
         ]);
     });
 
