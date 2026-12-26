@@ -59,7 +59,7 @@ type ExpandTriggerArgs = [
     getSnippets: () => Record<string, string>,
     getPrefix: () => string | undefined,
     getPatterns?: () => { rules: ReadonlyArray<{ id: string }> },
-    options?: { manual?: boolean },
+    options?: { manual?: boolean; codeDict?: { any(): boolean; build(): Record<string, string> | undefined } },
 ];
 const expandTrigger = vi.hoisted(() => vi.fn<(...args: ExpandTriggerArgs) => Promise<void>>());
 const jumpNext = vi.hoisted(() => vi.fn<(...args: unknown[]) => boolean>());
@@ -392,6 +392,25 @@ describe("app/plugin", () => {
             expect(getHighlight()).toBe(false);
             plugin.settings.expansion = { highlight: true };
             expect(getHighlight()).toBe(true);
+        });
+    });
+
+    describe("in-code groups wiring (B-168)", () => {
+        it("typing and the command read the live setting, so a switch needs no reload", async () => {
+            expandTrigger.mockResolvedValue(undefined);
+            const plugin = makePlugin(makeApp());
+            await plugin.onload();
+            commandById("expand-trigger").editorCallback?.(asEditor(makeMockEditor()), { app: makeApp(), file: null, hoverPopover: null });
+            for (const codeDict of [lastBuildArgs()[7], nth(expandTrigger.mock.calls, 0)[5]?.codeDict]) {
+                if (!codeDict) throw new Error("no in-code dictionary was passed");
+                plugin.settings.snippets = { "latex/al": "alpha", brb: "be right back" };
+                plugin.settings.codeGroups = [];
+                expect(codeDict.any()).toBe(false);
+                expect(codeDict.build()).toBeUndefined();
+                plugin.settings.codeGroups = ["latex"];
+                expect(codeDict.any()).toBe(true);
+                expect({ ...codeDict.build() }).toEqual({ al: "alpha" });
+            }
         });
     });
 

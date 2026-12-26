@@ -1055,6 +1055,20 @@ describe("PatternsTab: writes are serialised", () => {
         expect(console.error).toHaveBeenCalledWith(expect.stringContaining('"typography"'), expect.any(Error));
     });
 
+    it("[B-168] when the rule is deleted but dropping its group's in-code switch fails, the switch stays and it is logged", async () => {
+        mount([rule("a", { group: "latex" })], { codeGroups: ["latex"] });
+        const save = vi.fn<() => Promise<void>>().mockResolvedValueOnce(undefined).mockRejectedValue(new Error("disk full"));
+        mock.saveSettings = save;
+        q(".snipsy-pattern-menu", row(0)).click();
+        menuItem("Delete rule")();
+        button("Delete", document.body).click();
+        await settle();
+        expect(stored()).toEqual([]);
+        expect(save).toHaveBeenCalledTimes(2);
+        expect(mock.settings.codeGroups).toEqual(["latex"]);
+        expect(console.error).toHaveBeenCalledWith(expect.stringContaining('"latex"'), expect.any(Error));
+    });
+
     it("a failed group switch is put back and logged with the group", async () => {
         mount([rule("a", { group: "typography" })]);
         mock.saveSettings = () => Promise.reject(new Error("disk full"));
