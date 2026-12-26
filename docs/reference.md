@@ -530,7 +530,9 @@ character. Triggers with spaces or separators (`best regards`, `e.g.`) are kept 
 them. Triggers with `/`, `\`, `$` or a backtick, or longer than 50 characters, are skipped and named. So are
 `#` to `######` and `%%`, which would rewrite headings and comments as you type, and triggers with
 an invisible character outside an emoji (a joiner such as ZWNJ U+200C or ZWJ U+200D, as in Persian `می‌خواهم` or Indic
-conjuncts, a soft hyphen, a zero-width space); the reason names the character.
+conjuncts, a soft hyphen, a zero-width space); the reason names the character. A keycap without its U+FE0F
+and an emoji followed by a combining mark are skipped with their own reason, and so is an emoji newer than
+the device's Unicode tables (the reason gives its code point).
 A trigger expands only after a separator (the ideographic space U+3000 does not count), and it must start at the line
 start or right after one. CJK or Arabic punctuation such as `。` or `،` does not end a trigger until you add it to the
 [word separators](#word-separators), and a trigger inside unspaced CJK text does not fire (`今日の 日付` works,

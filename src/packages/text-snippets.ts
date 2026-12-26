@@ -11,6 +11,7 @@ import {
     SINGLE_STRUCTURAL_TRIGGER_MESSAGE,
     SINGLE_STRUCTURAL_TRIGGER_RE,
     TRIGGER_CHARSET_UNICODE_DESCRIPTION,
+    describeEmojiProblem,
     findInvisibleTriggerChar,
     isBadTrigger,
     isCompoundTrigger,
@@ -253,6 +254,8 @@ function triggerProblem(trigger: string): string | null {
     if (isBadTrigger(trigger)) return "trigger contains /, \\, $, a tab or a special space, which Snipsy can't use";
     const invisible = findInvisibleTriggerChar(trigger);
     if (invisible) return `trigger contains an invisible character (${invisible})`;
+    const emojiProblem = describeEmojiProblem(trigger);
+    if (emojiProblem) return emojiProblem;
     if (isCompoundTrigger(trigger)) {
         return matchesCompoundCharset(trigger, true) ? null : "trigger contains characters Snipsy can't use";
     }

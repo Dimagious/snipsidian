@@ -103,8 +103,14 @@ describe("triggers imported from Text Snippets: @ # % and emoji", () => {
         expect(await run("```\n#t ", dict)).toBe("```\n#t ");
         expect(await run("$a 50% ", dict)).toBe("$a 50% ");
     });
-    it("a trigger with a backtick could never expand, which is why the import skips it", async () => {
+    it("an unpaired backtick opens inline code and nothing expands, so the import skips backtick triggers", async () => {
         expect(await run("`x ", { "`x": "no" })).toBe("`x ");
+    });
+    it("a paired backtick trigger can fire, and the import skips it all the same", async () => {
+        expect(await run("`x` ", { "`x`": "yes" })).toBe("yes ");
+        const r = textSnippetsDataToSnippets(JSON.stringify({ snippets_file: "`x` : yes" }));
+        expect(r.snippets).toEqual({});
+        expect(r.skipped.map((s) => s.trigger)).toEqual(["`x`"]);
     });
     it("prefix mode works with them", async () => {
         expect(await run(":@me ", dict, { prefix: ":" })).toBe("Dmitriy ");
