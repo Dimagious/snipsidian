@@ -1,4 +1,5 @@
 import type { SnipSidianSettings, SnippetItem } from "../types";
+import { readCodeGroups } from "./code-groups";
 import { splitKey } from "./keys";
 
 /**
@@ -30,13 +31,47 @@ import { splitKey } from "./keys";
  * in `disabledGroups` in practice).
  */
 export function getDict(settings: SnipSidianSettings): Record<string, string> {
-    const src = settings.snippets || {};
     const disabled = new Set(settings.disabledGroups ?? []);
-    const out: Record<string, string> = {};
-    for (const [fullKey, val] of Object.entries(src).sort(([a], [b]) => a.localeCompare(b))) {
+    return buildDict(settings, (group) => !disabled.has(group));
+}
+
+/**
+ * B-168: the dictionary for a caret inside code or math: only the groups that
+ * opted in (`settings.codeGroups`) and are not muted. `undefined` = no group
+ * opted in, so there is nothing to look up there (and nothing extra to do).
+ * Same collision policy as {@link getDict}, among those groups only: a trigger
+ * whose winner did not opt in falls through to a group that did.
+ */
+export function getCodeDict(settings: SnipSidianSettings): Record<string, string> | undefined {
+    const optedIn = new Set(readCodeGroups(settings));
+    if (optedIn.size === 0) return undefined;
+    const disabled = new Set(settings.disabledGroups ?? []);
+    return buildDict(settings, (group) => optedIn.has(group) && !disabled.has(group));
+}
+
+/**
+ * B-168: what the editor needs to ask about code and math without building anything: `any` is O(1) (is a group
+ * opted in at all), `build` makes the dictionary only when the caret is in code or math. Reads the settings at call
+ * time, so toggling needs no reload.
+ */
+export function codeDictOf(getSettings: () => SnipSidianSettings): { any(): boolean; build(): Record<string, string> | undefined } {
+    return {
+        any: () => readCodeGroups(getSettings()).length > 0,
+        build: () => getCodeDict(getSettings()),
+    };
+}
+
+function buildDict(settings: SnipSidianSettings, takes: (group: string) => boolean): Record<string, string> {
+    // S-008: a trigger named `toString` or `__proto__` is a plain entry, not an inherited member: a null-prototype
+    // object and an own-key check, never `out[name] === undefined`.
+    const out: Record<string, string> = Object.create(null) as Record<string, string>;
+    const entries: { name: string; val: string; fullKey: string }[] = [];
+    for (const [fullKey, val] of Object.entries(settings.snippets || {})) {
         const { group, name } = splitKey(fullKey);
-        if (disabled.has(group)) continue;
-        if (out[name] === undefined) {
+        if (takes(group)) entries.push({ name, val, fullKey });
+    }
+    for (const { name, val } of entries.sort((a, b) => a.fullKey.localeCompare(b.fullKey))) {
+        if (!Object.prototype.hasOwnProperty.call(out, name)) {
             out[name] = val;
         }
     }

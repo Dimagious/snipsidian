@@ -14,6 +14,7 @@ import { commitSettings } from "../../../core/commit-snippets";
 import { describeSeparators, triggersCutBy } from "../../../core/word-separators";
 import { effectivePrefix, effectiveSeparators } from "../../../store/expansion-mode";
 import { getDict } from "../../../store/snippets";
+import { isCodeGroup, withCodeGroup } from "../../../store/code-groups";
 import { renderSettingGroup } from "../../utils/setting-group";
 import { sanitizeForNotice } from "../../../shared/notice-text";
 
@@ -213,6 +214,10 @@ export class TextSnippetsSection {
       offered === undefined ? undefined : prefix === undefined || offered.includes(prefix) ? offered : offered + prefix;
     const reported = (): TextSnippetsImportResult =>
       takeSeparators ? withSeparators(offeredInEffect) : parsed;
+    // B-168: Text Snippets expanded everywhere, Snipsy stays quiet in code and
+    // math unless the group opts in. Offered here, where the difference would
+    // first be felt; it shows (and keeps) what the group already has.
+    let inCode = isCodeGroup(this.plugin.settings, GROUP_SLUG);
     modal.onConfirm = async (resolved) => {
       // The modal only logs a rejected onConfirm, so surface it here.
       try {
@@ -221,7 +226,8 @@ export class TextSnippetsSection {
         const expansion = takeSeparators
           ? { ...settings.expansion, separators: parsed.separators }
           : settings.expansion;
-        await commitSettings(settings, { snippets: resolved, expansion }, () => this.plugin.saveSettings());
+        const codeGroups = withCodeGroup(settings, GROUP_SLUG, inCode);
+        await commitSettings(settings, { snippets: resolved, expansion, codeGroups }, () => this.plugin.saveSettings());
         this.report(statusEl, countAppliedChanges(plan.diff, resolved), parsedCount, reported());
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
@@ -229,6 +235,15 @@ export class TextSnippetsSection {
       }
     };
     modal.open();
+    const codeSetting = new Setting(modal.contentEl)
+      .setName("Expand in code and math")
+      .setDesc("These snippets also expand inside fenced code, inline code and math. You can change it later with the code button of the group.")
+      .addToggle((t) => {
+        t.setValue(inCode).onChange((value) => {
+          inCode = value;
+        });
+      });
+    modal.contentEl.insertBefore(codeSetting.settingEl, modal.contentEl.querySelector(".modal-button-container"));
     // B-258: the separators are one setting for every snippet, so taking over
     // the ones set in Text Snippets is a choice, with its price next to it.
     const current = effectiveSeparators(this.plugin.settings);

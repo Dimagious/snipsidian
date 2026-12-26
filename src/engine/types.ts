@@ -4,6 +4,11 @@ export type ExpandContext = {
     isInCode: boolean;
     isInMath: boolean;          
     isInFrontmatter: boolean;
+    /** B-168: the dictionary and the rules of this call come from the groups that opted in to code and math, so
+     *  `isInCode` / `isInMath` do not stop them. Absent = they do (the default). */
+    codeOptIn?: boolean;
+    /** B-168: the character that opened the inline code (a backtick) or the math (`$`) around the caret. */
+    opener?: string;
     filename?: string;
     /** B-204: the note's name without its extension, for `{{title}}`. Absent = no active file. */
     basename?: string;
@@ -43,6 +48,13 @@ export type ExpandInput = {
      * — this only changes what the user has to type to fire them.
      */
     prefix?: string;
+    /**
+     * B-168: inside inline code or math, the character that opened it (a
+     * backtick or `$`) starts a word, as a separator does: the first word of
+     * `` `sig `` and `$sig` would never match otherwise. Set only when the
+     * lookup is among the groups that opted in to code.
+     */
+    opener?: string;
 };
 
 export type TriggerMatch = {

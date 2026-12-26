@@ -698,6 +698,8 @@ export type CompiledRule = {
     /** The `{{n}}` / `{{name}}` keys the replacement uses (round 9): only those captures must be free of half emoji. */
     readonly refs: readonly string[];
     readonly group?: string;
+    /** B-168: the rule's group opted in to expanding inside code and math. */
+    readonly inCode?: boolean;
     readonly re: RegExp;
     /** The pattern uses `^`: skipped when the window does not start at the line start. */
     readonly usesBol: boolean;
@@ -789,9 +791,14 @@ export const NO_PATTERNS: CompiledPatterns = { rules: [], errors: [], hasInstant
 /**
  * Compiles a stored rule list (settings, import, load). A rule that fails is
  * left out with its reason; the others keep working. Rules switched off, or in
- * a disabled group, are not compiled. Only the first 100 rules count.
+ * a disabled group, are not compiled. Only the first 100 rules count. Rules in
+ * one of `codeGroups` get `inCode` (B-168).
  */
-export function compilePatternRules(rules: unknown, disabledGroups?: readonly string[]): CompiledPatterns {
+export function compilePatternRules(
+    rules: unknown,
+    disabledGroups?: readonly string[],
+    codeGroups: readonly string[] = [],
+): CompiledPatterns {
     if (!Array.isArray(rules) || rules.length === 0) return NO_PATTERNS;
     const list: unknown[] = rules;
     const disabled = disabledGroups && disabledGroups.length > 0 ? new Set(disabledGroups) : undefined;
@@ -814,7 +821,10 @@ export function compilePatternRules(rules: unknown, disabledGroups?: readonly st
         const group = field(raw, "group");
         if (disabled && typeof group === "string" && disabled.has(group)) continue;
         const result = compileRule(raw);
-        if (result.ok) compiled.push(result.rule);
+        if (result.ok) {
+            const inCode = typeof group === "string" && codeGroups.includes(group);
+            compiled.push(inCode ? { ...result.rule, inCode } : result.rule);
+        }
         else errors.push({ id, reason: result.reason });
     }
     return {

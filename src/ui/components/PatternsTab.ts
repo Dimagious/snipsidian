@@ -26,11 +26,13 @@ import {
 } from "../../core/pattern-list";
 import { STARTER_RULES } from "../../core/pattern-starter";
 import { capTryItLine, replayTryIt, TRY_IT_MAX_LINE } from "../../core/pattern-tryit";
+import { isCodeGroup, withCodeGroup } from "../../store/code-groups";
 import { displayGroupTitle, slugifyGroup, splitKey } from "../../store/keys";
 import { effectivePrefix, expandsOnType } from "../../store/expansion-mode";
 import { getDict } from "../../store/snippets";
 import { PATTERN_PLACEHOLDER_HINT_TEXT, renderPlaceholderHint } from "../utils/placeholder-hint";
 import { describeTryItStatus, fieldMark, tryItLabel, tryItPieces } from "../utils/pattern-tryit-view";
+import { dropEmptyCodeGroups } from "../utils/group-utils";
 import { ConfirmModal } from "./Modals";
 
 /**
@@ -716,6 +718,7 @@ export class PatternsTab {
                 ...(group !== undefined ? { group } : {}),
             };
             const refusal: { text?: string } = {};
+            let leftGroup: string | undefined;
             const ok = await this.write((list) => {
                 if (ed.isNew) {
                     const appended = appendRule(list, rule);
@@ -726,6 +729,8 @@ export class PatternsTab {
                 const existing = list[at];
                 let next: PatternRule[] | null = null;
                 if (existing !== undefined) {
+                    const was: unknown = Reflect.get(existing, "group");
+                    if (typeof was === "string" && was !== "" && was !== group) leftGroup = was;
                     // `existing` is what the row showed: an entry that had no id is off (`withUniqueIds`) and stays
                     // off until the person turns it on. Other fields of the stored rule stay (a newer version's).
                     const enabled = existing.enabled === true;
@@ -740,6 +745,8 @@ export class PatternsTab {
                 if (refusal.text !== undefined) new Notice(refusal.text);
                 return;
             }
+            // B-168: the rule moved out of a group that may now be empty; its in-code switch goes with it.
+            if (leftGroup !== undefined) await this.dropEmptyCodeGroup(leftGroup);
             // The person may have closed or switched the editor while the save ran.
             if (this.editing === ed) this.editing = null;
             this.pendingFocus = { id: rule.id, part: "main" };
@@ -864,6 +871,44 @@ export class PatternsTab {
         this.renderAll();
     }
 
+    /** B-168: the group's snippets and rules expand in code and math too, or stop. Same queue and rollback as muting. */
+    private async setGroupInCode(group: string, on: boolean): Promise<void> {
+        await this.enqueue(async () => {
+            const settings = this.plugin.settings;
+            const previous = settings.codeGroups;
+            const next = withCodeGroup(settings, group, on);
+            settings.codeGroups = next;
+            try {
+                await this.plugin.saveSettings();
+            } catch (err) {
+                if (settings.codeGroups === next) settings.codeGroups = previous;
+                console.error(`[snipsy] failed to change the in-code switch of pattern group "${group}"`, err);
+                new Notice("Failed to save changes");
+            }
+        });
+        this.renderAll();
+    }
+
+    /**
+     * B-168: a group that lost its last rule and has no snippets is gone; its in-code switch goes with it, or a future
+     * group of the same name would start out expanding in code.
+     */
+    private async dropEmptyCodeGroup(group: string): Promise<void> {
+        await this.enqueue(async () => {
+            const settings = this.plugin.settings;
+            const previous = settings.codeGroups;
+            if (!dropEmptyCodeGroups(settings, [group])) return;
+            const next = settings.codeGroups;
+            try {
+                await this.plugin.saveSettings();
+            } catch (err) {
+                if (settings.codeGroups === next) settings.codeGroups = previous;
+                console.error(`[snipsy] failed to drop the in-code switch of pattern group "${group}"`, err);
+                new Notice("Failed to save changes");
+            }
+        });
+    }
+
     private onRowKey(e: KeyboardEvent, row: RowView): void {
         if (e.altKey && e.key === "ArrowUp") {
             e.preventDefault();
@@ -904,6 +949,13 @@ export class PatternsTab {
                     .setIcon(muted ? "eye" : "eye-off")
                     .onClick(() => void this.setGroupMuted(group, !muted)),
             );
+            const inCode = isCodeGroup(this.plugin.settings, group);
+            menu.addItem((item) =>
+                item
+                    .setTitle(`${inCode ? "Keep" : "Expand"} group ${displayGroupTitle(group)} ${inCode ? "out of" : "in"} code and math`)
+                    .setIcon("code")
+                    .onClick(() => void this.setGroupInCode(group, !inCode)),
+            );
         }
         menu.addItem((item) =>
             item
@@ -937,12 +989,16 @@ export class PatternsTab {
             onConfirm: async () => {
                 const after: { id?: string } = {};
                 const refusal: { text?: string } = {};
+                let removedGroup: string | undefined;
                 const ok = await this.write((list) => {
                     const at = id !== undefined ? locateRule(list, id) : list[index] === entry ? index : -1;
                     if (at < 0) {
                         refusal.text = "This rule is no longer in the list.";
                         return null;
                     }
+                    const removed: unknown = list[at];
+                    const g: unknown = typeof removed === "object" && removed !== null ? Reflect.get(removed, "group") : undefined;
+                    removedGroup = typeof g === "string" && g !== "" ? g : undefined;
                     const next = removeRule(list, at);
                     after.id = ruleId(next[Math.min(at, next.length - 1)]);
                     return next;
@@ -951,6 +1007,7 @@ export class PatternsTab {
                     if (refusal.text !== undefined) new Notice(refusal.text);
                     return;
                 }
+                if (removedGroup !== undefined) await this.dropEmptyCodeGroup(removedGroup);
                 if (id !== undefined && this.editing && !this.editing.isNew && this.editing.id === id) this.editing = null;
                 if (after.id !== undefined) this.pendingFocus = { id: after.id, part: "main" };
                 this.announce("Rule deleted.");

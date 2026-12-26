@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
     getDict,
+    getCodeDict,
+    codeDictOf,
     mergeDefaults,
     getAllSnippetsFlat,
     hasTriggerCollision,
@@ -16,6 +18,29 @@ describe("store/snippets", () => {
         // data.json written before `snippets` existed: the type forbids it, the loader can still hand it over
         const withoutSnippets = { snippets: undefined } as unknown as SnipSidianSettings;
         expect(getDict(withoutSnippets)).toEqual({});
+    });
+
+    it("codeDictOf reads the live settings: `any` is the cheap check, `build` the dictionary", () => {
+        let settings: SnipSidianSettings = { snippets: { "g/a": "1", "h/b": "2" } };
+        const code = codeDictOf(() => settings);
+        expect(code.any()).toBe(false);
+        expect(code.build()).toBeUndefined();
+        settings = { ...settings, codeGroups: ["g", 3] as unknown as string[] };
+        expect(code.any()).toBe(true);
+        expect(code.build()).toEqual({ a: "1" });
+        settings = { ...settings, codeGroups: "g" as unknown as string[] }; // hand-edited junk counts as none
+        expect(code.any()).toBe(false);
+    });
+
+    it("getDict and getCodeDict keep triggers named like Object.prototype members (S-008)", () => {
+        const snippets = { "g/toString": "a", "g/constructor": "b", "g/__proto__": "c", "g/ok": "d" };
+        for (const dict of [getDict({ snippets }), getCodeDict({ snippets, codeGroups: ["g"] })]) {
+            expect(dict).toBeDefined();
+            for (const [name, value] of [["toString", "a"], ["constructor", "b"], ["__proto__", "c"], ["ok", "d"]]) {
+                expect(Object.prototype.hasOwnProperty.call(dict, name ?? ""), name).toBe(true);
+                expect(Object.getOwnPropertyDescriptor(dict, name ?? "")?.value, name).toBe(value);
+            }
+        }
     });
 
     it("getDict keeps first trigger when the same trigger exists in multiple groups", () => {

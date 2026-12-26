@@ -1,7 +1,8 @@
 import { App, Notice, ToggleComponent, setIcon } from "obsidian";
 import type SnipSidianPlugin from "../../main";
+import { isCodeGroup, withCodeGroup } from "../../store/code-groups";
 import { splitKey, slugifyGroup } from "../../store/keys";
-import { forgetDeletedGroup, GroupManager, renameGroupInSettings } from "../utils/group-utils";
+import { dropEmptyCodeGroups, forgetDeletedGroup, GroupManager, hasPatternRulesIn, renameGroupInSettings } from "../utils/group-utils";
 import { UIStateManager } from "../utils/ui-state";
 import { renderPlaceholderHint } from "../utils/placeholder-hint";
 import { AddSnippetModal, ConfirmModal, FixTriggersModal, GroupPickerModal, SELECTION_TRIGGER_HINT, TextPromptModal, type SnippetOpResult } from "./Modals";
@@ -323,9 +324,12 @@ export class SnippetsTab {
                 confirmText: "Delete",
                 danger: true,
                 onConfirm: async () => {
+                    const leftGroups = new Set<string>();
                     for (const key of this.uiState.getSelected()) {
+                        leftGroups.add(splitKey(key).group);
                         delete this.plugin.settings.snippets[key];
                     }
+                    dropEmptyCodeGroups(this.plugin.settings, leftGroups);
                     await this.plugin.saveSettings();
                     this.uiState.setSelected(new Set());
                     this.discardEditIfMissing();
@@ -509,6 +513,12 @@ export class SnippetsTab {
         if (isDisabled) {
             header.createSpan({ text: "Off", cls: "group-off-flair" });
         }
+        // B-168: the same for a group that also expands in code and math: the
+        // button that switches it is hover-revealed, the state is not.
+        const inCode = group !== "" && isCodeGroup(this.plugin.settings, group);
+        if (inCode) {
+            header.createSpan({ text: "In code", cls: "group-code-flair" });
+        }
 
         // F5a: the mute toggle is its own wrapper, NOT inside
         // `.group-actions` — it stays visible on hover-capable devices
@@ -553,6 +563,25 @@ export class SnippetsTab {
         }
 
         const actions = header.createDiv({ cls: "group-actions" });
+
+        // B-168: per-group opt-in, off by default. A button, not a second
+        // switch next to the mute toggle (two alike controls side by side read
+        // as one). Ungrouped has none: there is no slug to record.
+        if (group !== "") {
+            const codeBtn = actions.createEl("button", {
+                cls: `snippet-icon-action snipsy-group-code-toggle${inCode ? " is-active" : ""}`,
+                attr: {
+                    type: "button",
+                    "aria-label": `Expand ${title} snippets in code and math`,
+                    "aria-pressed": inCode ? "true" : "false",
+                },
+            });
+            setIcon(codeBtn, "code");
+            codeBtn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                void this.setGroupInCode(group, !inCode);
+            });
+        }
 
         const renameBtn = actions.createEl("button", {
             cls: "snippet-icon-action",
@@ -713,6 +742,7 @@ export class SnippetsTab {
                 danger: true,
                 onConfirm: async () => {
                     delete this.plugin.settings.snippets[key];
+                    dropEmptyCodeGroups(this.plugin.settings, [splitKey(key).group]);
                     await this.plugin.saveSettings();
                     if (this.uiState.isEditing(key)) this.uiState.setEditing(null, null);
                     this.uiState.getSelected().delete(key);
@@ -837,6 +867,23 @@ export class SnippetsTab {
         }
     }
 
+    /** B-168: lets a group expand inside code and math, or stops it. A failed save is put back. */
+    private async setGroupInCode(group: string, on: boolean) {
+        const settings = this.plugin.settings;
+        const previous = settings.codeGroups;
+        const next = withCodeGroup(settings, group, on);
+        settings.codeGroups = next;
+        try {
+            await this.plugin.saveSettings();
+        } catch (err) {
+            if (settings.codeGroups === next) settings.codeGroups = previous;
+            console.error(`[snipsy] failed to change the in-code switch of group "${group}"`, err);
+            new Notice("Failed to save changes");
+        } finally {
+            this.renderList();
+        }
+    }
+
     private async saveEdit(originalKey: string) {
         const draft = this.uiState.getEditingDraft();
         if (!draft) return;
@@ -887,6 +934,7 @@ export class SnippetsTab {
             targetGroup,
             keys,
         );
+        if (moved > 0) dropEmptyCodeGroups(this.plugin.settings, keys.map((k) => splitKey(k).group));
         if (moved === 0) {
             new Notice(`Moved 0 item(s)${skipped ? `, skipped ${skipped} (conflicts)` : ""}.`);
             return;
@@ -915,6 +963,10 @@ export class SnippetsTab {
         const newSlug = slugifyGroup(newTitle);
         if (newSlug === group) return;
 
+        // B-168: a rename into a group that already exists merges the two; the target keeps its in-code setting.
+        const merged =
+            Object.keys(this.plugin.settings.snippets).some((k) => splitKey(k).group === newSlug) ||
+            hasPatternRulesIn(this.plugin.settings, newSlug);
         const { moved, skipped } = this.groupManager.bulkMoveKeys(
             this.plugin.settings.snippets,
             newSlug,
@@ -932,7 +984,7 @@ export class SnippetsTab {
         // mis-disable some unrelated future group of the same name).
         // Same hygiene pattern as the delete-group cleanup above. B-265: the
         // pattern rules filed under the group are renamed with it.
-        renameGroupInSettings(this.plugin.settings, group, newSlug);
+        renameGroupInSettings(this.plugin.settings, group, newSlug, merged, skipped > 0);
 
         try {
             await this.plugin.saveSettings();

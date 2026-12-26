@@ -51,7 +51,9 @@ export function findTrigger(
   dict: Dict,
   delimiters: string[] = wordDelimiters()
 ): TriggerMatch | null {
-  const { textBefore, sepCh, lastTyped, prefix } = input;
+  const { textBefore, sepCh, lastTyped, prefix, opener } = input;
+  // B-168: in inline code or math the opening backtick / `$` is a boundary too.
+  const isBoundary = (ch: string): boolean => isSeparator(ch) || ch === opener;
   if (!delimiters.includes(lastTyped)) return null;
   if (input.fromCh !== undefined) return findSelected(textBefore.slice(input.fromCh, sepCh), input.fromCh, sepCh, dict);
 
@@ -66,11 +68,11 @@ export function findTrigger(
   //   1. `i < 0`        — reached the start of the line (valid, trigger starts at column 0)
   //   2. separator      — found the boundary, trigger lives between here and sepCh
   //   3. `i < lookbackLimit` — walked MAX_LOOKBACK chars without finding either (pathological run)
-  while (i >= 0 && i >= lookbackLimit && !isSeparator(line[i] ?? "")) i--;
+  while (i >= 0 && i >= lookbackLimit && !isBoundary(line[i] ?? "")) i--;
 
   // Case 3 only: we stopped INSIDE the line because of the lookback
   // cap, not because of a separator. No real trigger could be that long.
-  if (i >= 0 && !isSeparator(line[i] ?? "")) return null;
+  if (i >= 0 && !isBoundary(line[i] ?? "")) return null;
 
   const fromCh = i + 1;
   const toCh = sepCh;
