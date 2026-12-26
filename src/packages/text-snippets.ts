@@ -4,7 +4,7 @@
 // Pure: no Obsidian imports, no I/O. The caller reads the file; this
 // module only turns its text into snippets plus honest skip/warning
 // reports, mirroring `espanso.ts` (B-139).
-import { codeRanges, escapeLiteralTabstops } from "../engine/placeholders";
+import { MAX_TABSTOP, codeRanges, countTabstops, escapeLiteralTabstops, explicitTabstop, findExplicitTabstop, mapTabstops } from "../engine/placeholders";
 import {
     BLOCK_MARKER_TRIGGER_MESSAGE,
     BLOCK_MARKER_TRIGGER_RE,
@@ -68,11 +68,13 @@ const DEFAULT_NEWLINE = "$nl$";
 const DEFAULT_STOP = "$tb$";
 const DEFAULT_PASTE = "$pst$";
 
-/** Snipsy fields are `$1`..`$9`. */
-const MAX_STOPS = 9;
+/** A bare `$N` goes up to `$9`; past it a field is written `{{tab:N}}`. */
+const MAX_BARE_STOP = 9;
 
-/** Private-use stand-in for a stop marker until its number is known. */
+/** Private-use stand-ins for a stop and the end marker until their spelling is known. */
 const STOP_MARK = "\uE004";
+const END_MARK = "\uE006";
+const MARKS_RE = /[\uE004\uE006]/g;
 
 /** What follows `$N` when Snipsy would not read it as a field (mirrors the
  *  lookahead of `TABSTOP_RE` in `engine/placeholders.ts`). */
@@ -133,19 +135,18 @@ interface Markers {
  * a produced `$clipboard` never re-scanned):
  *   - raw newline          -> removed (the source plugin deletes them)
  *   - <newline marker>     -> "\n"
- *   - first <end marker>   -> "$|"; later ones removed (warning)
+ *   - first <end marker>   -> "$|" (but see below); later ones removed (warning)
  *   - <paste marker>       -> "$clipboard"
- *   - <stop marker>        -> "$1", "$2", ... in order of appearance
- *     (B-243: Tab walks them). Snipsy has nine; later ones are removed
- *     (warning). A stop that Snipsy would not read as a field (glued to
- *     letters, digits or `_`, `$1.5`, right after a backslash, or inside
- *     fenced or inline code, where the engine reads `$N` as literal text)
- *     cannot be a field. With no end marker the FIRST such stop becomes the cursor
- *     `$|`, as before fields existed (the source plugin puts the cursor at
- *     its first stop, so `a$tb$b` keeps working); any other one is removed
- *     with a warning. A single readable stop next to an end marker (or to
- *     such a cursor) does not open a session in Snipsy (one field is just
- *     the caret and `$|` wins), so it warns too.
+ *   - <stop marker>        -> field 1, 2, ... in order of appearance (Tab
+ *     walks them). Written `$N` where Snipsy reads that as a field, and
+ *     `{{tab:N}}` where it would not: right before a letter, a digit, `_` or
+ *     `.5`, right after a backslash, inside fenced or inline code, and from
+ *     the tenth stop on (a lone such stop is just the cursor, `$|`). Past
+ *     ninety-nine they are removed (warning).
+ *   - ONE stop and an end marker: the source plugin puts the cursor at the
+ *     stop and drops the end. In Snipsy a single field is only the caret and
+ *     `$|` wins over it, so the end marker becomes field 2: the caret starts
+ *     at the stop and Tab goes on to the end.
  *   - a literal `$1`..`$9` in a record that has stop markers would turn
  *     into a field, so it is escaped (`\$5`) with a warning.
  */
@@ -160,8 +161,8 @@ function translateReplacement(
         .join("|");
     let endSeen = false;
     let extraEnd = false;
-    // The stand-in character itself must not come from the data.
-    let translated = raw.split(STOP_MARK).join("").replace(new RegExp(alternation, "g"), (token) => {
+    // The stand-in characters themselves must not come from the data.
+    let translated = raw.replace(MARKS_RE, "").replace(new RegExp(alternation, "g"), (token) => {
         if (token === "\n") return "";
         if (token === markers.newline) return "\n";
         if (token === markers.end) {
@@ -170,12 +171,17 @@ function translateReplacement(
                 return "";
             }
             endSeen = true;
-            return "$|";
+            return END_MARK;
         }
         if (token === markers.paste) return "$clipboard";
         return STOP_MARK;
     });
     const warnings: string[] = [];
+    // Snipsy reads `{{tab:N}}` as a field, with a number of its own that can repeat one given to a stop marker.
+    const literalStop = findExplicitTabstop(translated);
+    if (literalStop !== undefined) {
+        warnings.push(`"${literalStop}" in the text becomes a Tab stop in Snipsy`);
+    }
     if (translated.includes(STOP_MARK)) {
         const escaped = escapeLiteralTabstops(translated);
         if (escaped !== translated) {
@@ -183,63 +189,37 @@ function translateReplacement(
             warnings.push("literal $1 to $9 escaped (\\$N) so it stays text next to tab stops");
         }
     }
-    // Second pass: what follows each stop is judged against the FINAL text,
-    // so removing a stop (glued, or beyond the ninth) re-judges its
-    // neighbours (`$tb$$tb$abc` must not leave a `$1abc`). Marks only ever
-    // disappear or become `$|`, so the loop ends.
-    let unreadable = false;
-    let inCode = false;
+    // Second pass: how a field is written depends on the text around it. The
+    // stand-ins are no backticks, so the code ranges are those of the result.
+    const oneStop = translated.split(STOP_MARK).length === 2;
+    const endIsField = oneStop && endSeen;
+    // A lone field is only the caret, and `$|` says that in fewer characters.
+    const loneStop = oneStop && !endSeen && !translated.includes("$|");
+    const ranges = codeRanges(translated);
+    let r = 0;
+    const spell = (n: number, at: number): string => {
+        while (r < ranges.length && (ranges[r]?.[1] ?? 0) <= at) r++;
+        const range = ranges[r];
+        const inCode = range !== undefined && at >= range[0];
+        const glued = translated[at - 1] === "\\" || STOP_GLUED_RE.test(translated.slice(at + 1, at + 3));
+        if (n <= MAX_BARE_STOP && !inCode && !glued) return `$${n}`;
+        return loneStop ? "$|" : explicitTabstop(n);
+    };
+    let stops = 0;
     let overflow = false;
-    let stopAsCursor = false;
-    let work = translated;
-    for (;;) {
-        const ranges = codeRanges(work);
-        let r = 0;
-        const parts: string[] = [];
-        let last = 0;
-        let kept = 0;
-        let changed = false;
-        for (let at = work.indexOf(STOP_MARK); at !== -1; at = work.indexOf(STOP_MARK, at + 1)) {
-            while (r < ranges.length && (ranges[r]?.[1] ?? 0) <= at) r++;
-            const range = ranges[r];
-            const code = range !== undefined && at >= range[0] && at < range[1];
-            const glued = work[at - 1] === "\\" || STOP_GLUED_RE.test(work.slice(at + 1, at + 3));
-            let replacement = STOP_MARK;
-            if (glued || code) {
-                changed = true;
-                if (!endSeen && !stopAsCursor) {
-                    stopAsCursor = true;
-                    replacement = "$|";
-                } else {
-                    if (code) inCode = true;
-                    else unreadable = true;
-                    replacement = "";
-                }
-            } else if (kept >= MAX_STOPS) {
-                changed = true;
-                overflow = true;
-                replacement = "";
-            } else {
-                kept++;
-            }
-            parts.push(work.slice(last, at), replacement);
-            last = at + 1;
-        }
-        if (!changed) break;
-        parts.push(work.slice(last));
-        work = parts.join("");
+    const text = translated.replace(MARKS_RE, (mark: string, at: number) => {
+        if (mark === END_MARK) return endIsField ? spell(2, at) : "$|";
+        stops++;
+        if (stops <= MAX_TABSTOP) return spell(stops, at);
+        overflow = true;
+        return "";
+    });
+    // A literal `$|` wins over one field when the snippet is inserted, so the stop would be dropped.
+    // A literal `{{tab:N}}` makes a second field, and then the fields are kept.
+    if (oneStop && !endSeen && !loneStop && countTabstops(text) < 2) {
+        warnings.push("literal $| in the text: Snipsy puts the cursor there and drops the one tab stop");
     }
-    const pieces = work.split(STOP_MARK);
-    const stops = pieces.length - 1;
-    const text = pieces.reduce((acc, piece, i) => `${acc}$${i}${piece}`);
-    if (unreadable) {
-        warnings.push("tab stop next to text or a backslash removed");
-    }
-    if (inCode) warnings.push("tab stop inside code removed");
-    if (overflow) warnings.push(`more than ${MAX_STOPS} tab stops, the extra ones removed`);
-    if (stops === 1 && (endSeen || stopAsCursor)) {
-        warnings.push("single tab stop ignored, cursor goes to the end marker");
-    }
+    if (overflow) warnings.push(`more than ${MAX_TABSTOP} tab stops, the extra ones removed`);
     if (extraEnd) warnings.push("extra cursor markers removed, only the first is kept");
     return { text, warnings };
 }
@@ -404,9 +384,13 @@ export function textSnippetsDataToSnippets(jsonText: string): TextSnippetsImport
             skipped.push({ trigger, reason: "sample snippet from the Text Snippets plugin" });
             continue;
         }
-        // Only cursor markers / stops insert nothing, same as an empty record.
-        if (text.length === 0 || /^(?:\$\||\$[1-9])+$/.test(text)) {
+        if (text.length === 0) {
             skipped.push({ trigger, reason: "empty replacement" });
+            continue;
+        }
+        // Only cursor markers and stops (`$N` or `{{tab:N}}`) insert nothing; the engine decides what a stop is.
+        if (mapTabstops(text, () => "").split("$|").join("").length === 0) {
+            skipped.push({ trigger, reason: "only tab stops or cursor markers, nothing to insert" });
             continue;
         }
         if (text.length > INSTALL_MAX_REPLACEMENT_LEN) {

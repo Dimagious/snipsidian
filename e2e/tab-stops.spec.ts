@@ -4,7 +4,7 @@ import type { ObsidianHelpers } from "obsidian-plugin-dev-kit/e2e";
 
 /**
  * E2E (B-243 / B-244, NOT run by the maker: needs a real Obsidian window):
- * Tab stops (`$1`..`$9`, then `$|`) and the command "Expand trigger at cursor".
+ * Tab stops (`$1`..`$9` or `{{tab:N}}`, then `$|`) and the command "Expand trigger at cursor".
  *
  * Contract pinned here:
  *   - two or more fields open a session: the caret is in `$1`, Tab walks the
@@ -125,6 +125,16 @@ test.describe("[B-243] tab stops", () => {
         await win.keyboard.press("Tab");
         await obsidian.editor().type("!");
         expect(await obsidian.editor().text()).toBe("[a](u)\n!");
+    });
+
+    test("`{{tab:N}}` is a stop inside a code block and glued to text, a bare `$1` in code stays", async ({ win, obsidian }) => {
+        await seedSnippets(obsidian, { shl: "```bash\n{{tab:1}} \"$1\" > out{{tab:2}}.txt\n```\n" });
+        await obsidian.editor().type("shl ");
+        await expect(win.locator(".cm-content .snipsy-field-empty")).toHaveCount(2);
+        await obsidian.editor().type("cat");
+        await win.keyboard.press("Tab");
+        await obsidian.editor().type("7");
+        expect(await obsidian.editor().text()).toContain("```bash\ncat \"$1\" > out7.txt\n```\n");
     });
 
     test("leaving the editor for a moment (a ribbon click) keeps the session", async ({ win, obsidian }) => {

@@ -94,8 +94,8 @@ has the syntax, the limits and everything that is refused.
 
 **Text Snippets.** Its last release was in May 2022. On the Packages page, press **Import** under
 **Text Snippets import**. Snipsy shows a preview and copies your snippets into their own group,
-without changing anything in Text Snippets. Its `$tb$` tab stops become fields you walk with Tab
-(a stop glued to a letter or digit cannot be a field, the [reference](https://github.com/Dimagious/snipsidian/blob/HEAD/docs/reference.md) has the details).
+without changing anything in Text Snippets. Its `$tb$` tab stops become fields you walk with Tab,
+in code and next to text too (the [reference](https://github.com/Dimagious/snipsidian/blob/HEAD/docs/reference.md) has the details).
 One difference: Snipsy expands as you type instead of waiting for a key. If you prefer to trigger
 expansion yourself, bind **Expand trigger at cursor** to the key you used there.
 
@@ -133,7 +133,7 @@ Delete any of them. **Settings → Snipsy → Restore default snippets** brings 
 | Placeholder | Becomes |
 |---|---|
 | `$\|` | where the cursor lands, or the last stop when Tab walks fields |
-| `$1`, `$2`... | fields: Tab jumps from one to the next, Shift+Tab goes back. With only one `$1` it is the cursor. From the picker over a selection, `$1` takes the selected text |
+| `$1`, `$2`... | fields: Tab jumps from one to the next, Shift+Tab goes back. With only one `$1` it is the cursor. In code, or right next to a letter, write `{{tab:1}}`. From the picker over a selection, `$1` takes the selected text |
 | `$date` · `$time` | today · now |
 | `{{date:dddd, D MMMM}}` | your own [Moment.js format](https://momentjs.com/docs/#/displaying/format/) |
 | `$filename` | the note's file name, with its extension |

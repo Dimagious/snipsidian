@@ -2,7 +2,7 @@
 import * as YAML from "yaml";
 import type { EspansoDocument, EspansoMatch } from "../services/package-types";
 import { normalizeTrigger } from "../engine/triggers";
-import { escapeLiteralTabstops, findFormattedTokens, findVariableTokens, mapTabstops } from "../engine/placeholders";
+import { escapeLiteralTabstops, findExplicitTabstop, findFormattedTokens, findVariableTokens, mapTabstops } from "../engine/placeholders";
 import { convertEspansoRegex, ESPANSO_NAME_RE, ESPANSO_REF_SOURCE, type EspansoPatternCandidate } from "../core/espanso-regex";
 
 /** One match that couldn't be imported as-is, and why. Surfaced by
@@ -115,8 +115,8 @@ function quoteOriginal(text: string, segs: Seg[], s: number, e: number): string 
  *     a file-level `global_vars:` one is a value Snipsy does not read): the match is skipped. On a regex match such
  *     a reference is a capture group, which the pattern conversion checks.
  *   - `$1`..`$9` in plain text stay text through the engine's own escape `\$N`.
- *   - Plain `$|`, `$date`, `$time`, `$filename`, `$clipboard`, `{{date:FMT}}` and `{{time:FMT}}` are plain text in
- *     Espanso and the engine has no escape for them: the match is skipped.
+ *   - Plain `$|`, `$date`, `$time`, `$filename`, `$clipboard`, `{{date:FMT}}`, `{{time:FMT}}` and `{{tab:N}}` are
+ *     plain text in Espanso and the engine has no escape for them: the match is skipped.
  *   - The engine ends `$clipboard` and `$date` at a word boundary and fills `{{date}}` / `{{time}}` first, so a
  *     word character after the token, or the digits of a date or time that follows a clipboard token directly,
  *     would make it dead text (`{{d}}{{d}}` alone is fine: `$date$date` fills both). The delimitable `{{date}}` /
@@ -206,6 +206,11 @@ function translateReplacement(text: string, declared: Declared | undefined, isRe
         out += (literals[i] ?? "") + piece;
     }
     out += literals[kinds.length] ?? "";
+
+    const stop = findExplicitTabstop(plain);
+    if (stop !== undefined) {
+        return { ok: false, reason: `contains "${stop}" as plain text, which Snipsy would read as a Tab stop` };
+    }
 
     const formatted = findFormattedTokens(plain)[0];
     if (formatted !== undefined) {

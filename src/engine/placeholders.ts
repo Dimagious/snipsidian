@@ -7,12 +7,30 @@ const CURSOR = "$|";
  * followed by a Unicode letter, number or `_` (`$10`, `$1x`, `$1é`) or by
  * `.`/`,` + digit (`$1.50`, `$1,000`). `\$N` is an escape: the backslash is
  * dropped and `$N` stays literal. Use `\$5` for a literal "$5 each".
+ *
+ * `{{tab:N}}` (N = 1-99) is the explicit spelling of the same field, for the
+ * places where a bare `$N` has to stay text: inside code of the replacement
+ * (`$1` is a shell argument there) and right next to a letter, a digit or a
+ * backslash. It is always a field and has no escape, like `{{date}}`.
  */
-const TABSTOP_RE = /(\\)?\$([1-9])(?![\p{L}\p{N}_]|[.,][0-9])/gu;
+const TABSTOP_RE = /\{\{tab:([1-9][0-9]?)\}\}|(\\)?\$([1-9])(?![\p{L}\p{N}_]|[.,][0-9])/gu;
+
+/** The highest number a field can have (`{{tab:99}}`; a bare `$N` stops at `$9`). */
+export const MAX_TABSTOP = 99;
+
+/** The explicit spelling of field `n`, a field wherever it stands. */
+export function explicitTabstop(n: number): string {
+    return `{{tab:${n}}}`;
+}
+
+/** The first `{{tab:N}}` of `text`, for an importer whose source has no such syntax. */
+export function findExplicitTabstop(text: string): string | undefined {
+    return /\{\{tab:[1-9][0-9]?\}\}/.exec(text)?.[0];
+}
 
 /**
  * Ranges of `text` that are Markdown code (fenced blocks and single-line
- * inline spans); `$N` inside them is literal. Linear scan.
+ * inline spans); a bare `$N` inside them is literal. Linear scan.
  */
 export function codeRanges(text: string): Array<[number, number]> {
     const ranges: Array<[number, number]> = [];
@@ -63,32 +81,46 @@ export function codeRanges(text: string): Array<[number, number]> {
 }
 
 /**
- * Walks the tabstops of `text` (skipping code and honouring `\$N` escapes)
- * and rewrites each through `onStop(n)`. Escaped `\$N` becomes a literal `$N`.
+ * Walks the tabstops of `text` and rewrites each through `onStop(n)`. A bare
+ * `$N` is skipped in code and an escaped `\$N` becomes a literal `$N`; an
+ * explicit `{{tab:N}}` is a tabstop everywhere.
  */
-export function mapTabstops(text: string, onStop: (n: number) => string): string {
-    if (!text.includes("$")) return text;
+export function mapTabstops(text: string, onStop: (n: number, index: number, length: number) => string): string {
+    if (!text.includes("$") && !text.includes("{{tab:")) return text;
     const ranges = codeRanges(text);
     let r = 0;
-    return text.replace(TABSTOP_RE, (whole: string, esc: string | undefined, n: string, index: number) => {
+    return text.replace(TABSTOP_RE, (whole: string, explicit: string | undefined, esc: string | undefined, n: string, index: number) => {
+        if (explicit !== undefined) return onStop(Number(explicit), index, whole.length);
         while (r < ranges.length && (ranges[r]?.[1] ?? 0) <= index) r++;
         const range = ranges[r];
         if (range && index >= range[0] && index < range[1]) return whole;
         if (esc) return `$${n}`;
-        return onStop(Number(n));
+        return onStop(Number(n), index, whole.length);
     });
+}
+
+/** The fields of `text` as `mapTabstops` reads them (the picker preview shows exactly these). */
+export function findTabstops(text: string): Array<{ n: number; index: number; length: number }> {
+    const found: Array<{ n: number; index: number; length: number }> = [];
+    mapTabstops(text, (n, index, length) => {
+        found.push({ n, index, length });
+        return "";
+    });
+    return found;
 }
 
 /**
  * Turns every literal tabstop of `text` (`$5` outside code, not yet escaped)
  * into the escape `\$5`, so it stays text when other tabstops are added to
- * the same text (the Text Snippets import does that). Idempotent.
+ * the same text (the Text Snippets import does that). `{{tab:N}}` has no
+ * escape and is left as it is. Idempotent.
  */
 export function escapeLiteralTabstops(text: string): string {
     if (!text.includes("$")) return text;
     const ranges = codeRanges(text);
     let r = 0;
-    return text.replace(TABSTOP_RE, (whole: string, esc: string | undefined, n: string, index: number) => {
+    return text.replace(TABSTOP_RE, (whole: string, explicit: string | undefined, esc: string | undefined, n: string, index: number) => {
+        if (explicit !== undefined) return whole;
         while (r < ranges.length && (ranges[r]?.[1] ?? 0) <= index) r++;
         const range = ranges[r];
         if ((range && index >= range[0] && index < range[1]) || esc) return whole;
@@ -120,7 +152,9 @@ export function resolveTabstops(replacement: string): string {
  */
 const FIELD_OPEN = "\uE002";
 const FIELD_CLOSE = "\uE003";
-const MARKER_SCAN_SOURCE = "\\uE002(?<field>[1-9])\\uE003|\\$\\|";
+/** Regex source of one field marker, its number in the group `field`. */
+export const FIELD_MARKER_SOURCE = "\\uE002(?<field>[1-9][0-9]?)\\uE003";
+const MARKER_SCAN_SOURCE = `${FIELD_MARKER_SOURCE}|\\$\\|`;
 const CURSOR_SCAN_SOURCE = "\\$\\|";
 /**
  * B-204 / B-218: `{{title}}` and `{{notedate}}` values are held back as `VERBATIM_MARK i VERBATIM_MARK` while the
@@ -131,7 +165,7 @@ const CURSOR_SCAN_SOURCE = "\\$\\|";
 const VERBATIM_MARK = "\uE005";
 const VERBATIM_SCAN_SOURCE = "\\uE005(?<verb>\\d+)\\uE005";
 
-/** Number of real tabstops in `text` (escapes and code excluded). */
+/** Number of real tabstops in `text` (escapes and a bare `$N` in code excluded). */
 export function countTabstops(text: string): number {
     let count = 0;
     mapTabstops(text, (n) => {

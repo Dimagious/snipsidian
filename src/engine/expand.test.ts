@@ -173,6 +173,13 @@ describe("expand: separator-mode patterns (ADR-0008)", () => {
         expect(plan?.final).toBe("With Bob on  re ".length);
     });
 
+    it("in a pattern {{tab:1}} is a field and {{1}} the capture, in inline code as well", async () => {
+        const rules = patterns({ source: String.raw`/fn (\w+)$/`, replacement: "`{{1}}({{tab:1}}, {{tab:2}})`" });
+        const plan = await expand(sepInput("fn go "), dict, pctx, undefined, rules);
+        expect(plan?.insert).toBe("`go(, )`");
+        expect(plan?.fields).toEqual(["`go(".length, "`go(, ".length]);
+    });
+
     it("a literal snippet keeps {{1}} as text", async () => {
         const plan = await expand(sepInput("lit "), { lit: "{{1}} stays" }, pctx, undefined, patterns({ source: "/zzz$/" }));
         expect(plan?.insert).toBe("{{1}} stays");

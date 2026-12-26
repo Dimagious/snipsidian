@@ -5,6 +5,9 @@ import {
     codeRanges,
     countTabstops,
     escapeLiteralTabstops,
+    explicitTabstop,
+    findExplicitTabstop,
+    findTabstops,
     findFormattedTokens,
     findVariableTokens,
     mapTabstops,
@@ -305,6 +308,72 @@ describe("B-243 helpers", () => {
 
     it("orderFields is stable for equal numbers", () => {
         expect(orderFields([{ n: 2, offset: 1 }, { n: 1, offset: 5 }, { n: 1, offset: 3 }])).toEqual([5, 3, 1]);
+    });
+});
+
+describe("{{tab:N}}: a field wherever it stands", () => {
+    const ctx = { isInCode: false, isInMath: false, isInFrontmatter: false, now: new Date("2026-12-26T10:11:12") };
+
+    it("is a field in a fenced block and in inline code, where a bare $N stays text", async () => {
+        const fence = await applyPlaceholders("```bash\nfor f in {{tab:1}}; do {{tab:2}} \"$1\"; done\n```", ctx);
+        expect(fence.text).toBe("```bash\nfor f in ; do  \"$1\"; done\n```");
+        expect(fence.fields).toEqual(["```bash\nfor f in ".length, "```bash\nfor f in ; do ".length]);
+        const inline = await applyPlaceholders("`{{tab:1}} $1` $2", ctx);
+        expect(inline.text).toBe("` $1` ");
+        expect(inline.fields).toEqual([1, 6]);
+    });
+
+    it("is a field right next to letters, digits and a backslash", async () => {
+        const r = await applyPlaceholders("a{{tab:1}}b{{tab:2}}5 \\{{tab:3}}x", ctx);
+        expect(r.text).toBe("ab5 \\x");
+        expect(r.fields).toEqual([1, 2, 5]);
+    });
+
+    it("fields 10 to 99 are walked by number, after the single digits", async () => {
+        const r = await applyPlaceholders("a{{tab:99}}b{{tab:10}}c$1 {{tab:11}}", ctx);
+        expect(r.text).toBe("abc ");
+        expect(r.fields).toEqual([3, 2, 4, 1]);
+        const all = await applyPlaceholders(Array.from({ length: 99 }, (_, i) => `x{{tab:${99 - i}}}`).join(""), ctx);
+        expect(all.fields).toEqual(Array.from({ length: 99 }, (_, i) => 99 - i));
+    });
+
+    it("findTabstops gives number, index and length, and skips what is text", () => {
+        expect(findTabstops("`$1` \\$2 $3 a{{tab:12}}b $10 `{{tab:4}}`")).toEqual([
+            { n: 3, index: 9, length: 2 },
+            { n: 12, index: 13, length: 10 },
+            { n: 4, index: 30, length: 9 },
+        ]);
+    });
+
+    it("shares one order with the bare form, by number", async () => {
+        const r = await applyPlaceholders("$3-{{tab:2}}-$1-{{tab:10}}|$|", ctx);
+        expect(r.text).toBe("---|");
+        expect(r.fields).toEqual([2, 1, 0, 3]);
+        expect(r.finalDelta).toBe(4);
+    });
+
+    it("alone it is the caret, and `$|` wins over it", async () => {
+        expect(await applyPlaceholders("`{{tab:1}}` x", ctx)).toEqual({ text: "`` x", cursorDelta: 1 });
+        expect(await applyPlaceholders("`{{tab:1}}` $|x", ctx)).toEqual({ text: "`` x", cursorDelta: 3 });
+    });
+
+    it("anything that is not a number from 1 to 99 is text", async () => {
+        const literal = "{{tab:0}} {{tab:01}} {{tab:100}} {{tab:}} {{tab}} {{tab: 1}} {{TAB:1}}";
+        expect(countTabstops(literal)).toBe(0);
+        expect((await applyPlaceholders(literal, ctx)).text).toBe(literal);
+    });
+
+    it("in a clipboard value it is text", async () => {
+        const r = await applyPlaceholders("$1 $clipboard $2", { ...ctx, readClipboard: async () => "{{tab:3}}" });
+        expect(r.text).toBe(" {{tab:3}} ");
+        expect(r.fields).toHaveLength(2);
+    });
+
+    it("escapeLiteralTabstops leaves it, findExplicitTabstop finds it", () => {
+        expect(escapeLiteralTabstops("$5 {{tab:1}}")).toBe("\\$5 {{tab:1}}");
+        expect(explicitTabstop(12)).toBe("{{tab:12}}");
+        expect(findExplicitTabstop("a {{tab:12}} {{tab:1}}")).toBe("{{tab:12}}");
+        expect(findExplicitTabstop("a {{tab:0}} $1")).toBeUndefined();
     });
 });
 

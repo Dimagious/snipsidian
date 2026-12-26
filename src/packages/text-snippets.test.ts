@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { textSnippetsDataToSnippets, withSelectionNotes } from "./text-snippets";
 import { RESERVED_TRIGGER_MESSAGE, TRIGGER_CHARSET_UNICODE_DESCRIPTION } from "../engine/triggers";
-import { codeRanges, countTabstops } from "../engine/placeholders";
+import { applyPlaceholders, countTabstops, prepareTabstops } from "../engine/placeholders";
 
 /** Build a data.json text from a raw `snippets_file` plus overrides. */
 function data(file: string, extra: Record<string, unknown> = {}): string {
@@ -135,117 +135,142 @@ describe("textSnippetsDataToSnippets: markers", () => {
         expect(r.warnings).toEqual([]);
     });
 
-    it("a single stop next to an end marker warns: Snipsy ignores one field", () => {
-        const r = textSnippetsDataToSnippets(data("both : $tb$ A$end$"));
-        expect(r.snippets).toEqual({ both: "$1 A$|" });
-        expect(r.warnings).toEqual([
-            { trigger: "both", message: "single tab stop ignored, cursor goes to the end marker" },
-        ]);
+    it("one stop and an end marker: the caret starts at the stop, Tab goes on to the end", () => {
+        const r = textSnippetsDataToSnippets(data("both : $tb$ A$end$\nback : [$end$] $tb$"));
+        expect(r.snippets).toEqual({ both: "$1 A$2", back: "[$2] $1" });
+        expect(r.warnings).toEqual([]);
     });
 
-    it("keeps nine stops and removes the rest with a warning", () => {
+    it("the tenth stop and later ones are fields too, written {{tab:N}}", () => {
         const record = `n : ${Array.from({ length: 11 }, (_, i) => `s${i} $tb$ `).join("")}`;
         const r = textSnippetsDataToSnippets(data(record));
-        expect(r.snippets.n).toContain("s8 $9 ");
-        expect(r.snippets.n).toContain("s9  s10  ");
-        expect(r.snippets.n).not.toContain("$10");
-        expect(r.warnings).toEqual([{ trigger: "n", message: "more than 9 tab stops, the extra ones removed" }]);
+        expect(r.snippets.n).toContain("s8 $9 s9 {{tab:10}} s10 {{tab:11}} ");
+        expect(r.warnings).toEqual([]);
     });
 
-    it("a stop Snipsy would not read as a field: the first becomes the cursor, the others are removed, numbering stays gap-free", () => {
-        const r = textSnippetsDataToSnippets(data("g : a$tb$b $tb$ c $tb$.5 \\$tb$ d $tb$"));
-        expect(r.snippets).toEqual({ g: "a$|b $1 c .5 \\ d $2" });
-        expect(r.warnings).toEqual([{ trigger: "g", message: "tab stop next to text or a backslash removed" }]);
+    it("past ninety-nine stops the rest are removed with a warning", () => {
+        const r = textSnippetsDataToSnippets(data(`n : ${"$tb$ ".repeat(101)}end`));
+        expect(countTabstops(r.snippets.n ?? "")).toBe(99);
+        expect(r.snippets.n).toMatch(/\{\{tab:99\}\} {3}end$/);
+        expect(r.warnings).toEqual([{ trigger: "n", message: "more than 99 tab stops, the extra ones removed" }]);
     });
 
-    it("regression: removing a glued stop re-judges its neighbour ($tb$$tb$abc$end$ leaves no `$1abc`)", () => {
+    it("a stop glued to text, before `.5` or after a backslash is written {{tab:N}}", () => {
+        const r = textSnippetsDataToSnippets(data("g : a$tb$b $tb$ c $tb$.5 \\$tb$ d $tb$_"));
+        expect(r.snippets).toEqual({ g: "a{{tab:1}}b $2 c {{tab:3}}.5 \\{{tab:4}} d {{tab:5}}_" });
+        expect(r.warnings).toEqual([]);
+    });
+
+    it("only the stop that touches the text needs the long form", () => {
         const r = textSnippetsDataToSnippets(data("a : $tb$$tb$abc$end$"));
-        expect(r.snippets).toEqual({ a: "abc$|" });
-        expect(r.warnings.map((w) => w.message)).toEqual(["tab stop next to text or a backslash removed"]);
+        expect(r.snippets).toEqual({ a: "$1{{tab:2}}abc$|" });
     });
 
-    it("two glued stops: the first is the cursor, the second removed, and the stop before them stays a field", () => {
-        const r = textSnippetsDataToSnippets(data("a : $tb$ x $tb$ab$tb$cd $tb$"));
-        expect(r.snippets).toEqual({ a: "$1 x $|abcd $2" });
+    it("stops in fenced and inline code are fields", () => {
+        const r = textSnippetsDataToSnippets(data([
+            "f : ```js$nl$for ($tb$ of $tb$) {$nl$$end$$nl$}$nl$```",
+            "i : use `git $tb$` then $tb$",
+        ].join("\n")));
+        expect(r.snippets).toEqual({
+            f: "```js\nfor ({{tab:1}} of {{tab:2}}) {\n$|\n}\n```",
+            i: "use `git {{tab:1}}` then $2",
+        });
+        expect(r.warnings).toEqual([]);
     });
 
-    it("a chain of stops glued to text is removed from the right, with an overflow of ten ahead of it", () => {
-        const stops = "$tb$ ".repeat(9);
-        const r = textSnippetsDataToSnippets(data(`o : ${stops}$tb$$tb$abc$end$`));
-        expect(r.snippets.o).toBe("$1 $2 $3 $4 $5 $6 $7 $8 $9 abc$|");
+    it("one stop in code and an end marker: both are fields, whatever their spelling", () => {
+        const r = textSnippetsDataToSnippets(data("f : `$tb$` $end$"));
+        expect(r.snippets).toEqual({ f: "`{{tab:1}}` $2" });
     });
 
-    it("never emits a $N that the engine would not read as a field", () => {
-        // [record, literal $N the source itself holds inside code]
-        const records: Array<[string, number]> = [
-            ["$tb$$tb$abc$end$", 0],
-            ["$tb$$tb$abc", 0],
-            ["$tb$$tb$.5 $tb$", 0],
-            ["\\$tb$$tb$ x", 0],
-            ["$tb$ ".repeat(12) + "$tb$z", 0],
-            ["a$tb$b$tb$c$tb$d $tb$ $tb$", 0],
-            ["```js$nl$console.log($tb$)$nl$```", 0],
-            ["```$tb$$nl$$end$$nl$```", 0],
-            ["`$tb$` and $tb$", 0],
-            ["use `git $tb$` then $tb$ and $tb$", 0],
-            ["`$5` $tb$ $tb$ `$tb$`", 1],
-            ["$tb$ $tb$ ```$nl$$tb$$nl$```$nl$$tb$", 0],
+    it("a lone stop that needs the long form is just the cursor", () => {
+        const r = textSnippetsDataToSnippets(data("one : a$tb$b\nf : ```js$nl$console.log($tb$)$nl$```"));
+        expect(r.snippets).toEqual({ one: "a$|b", f: "```js\nconsole.log($|)\n```" });
+        expect(r.warnings).toEqual([]);
+    });
+
+    it("one stop next to a literal `$|`: Snipsy keeps the `$|` caret and drops the stop, so the import warns", () => {
+        const r = textSnippetsDataToSnippets(data("one : $| a$tb$b"));
+        expect(r.snippets).toEqual({ one: "$| a{{tab:1}}b" });
+        expect(r.warnings).toEqual([
+            { trigger: "one", message: "literal $| in the text: Snipsy puts the cursor there and drops the one tab stop" },
+        ]);
+        // What insert does with it: one stop and a `$|` is the caret, the stop is gone.
+        expect(prepareTabstops(r.snippets.one ?? "")).toEqual({ text: "$| ab", fields: false });
+    });
+
+    it("a literal `{{tab:N}}` makes a second field, so a literal `$|` drops nothing and does not warn", () => {
+        const r = textSnippetsDataToSnippets(data("b : x {{tab:5}} $| $tb$"));
+        expect(r.snippets).toEqual({ b: "x {{tab:5}} $| $1" });
+        expect(r.warnings.map((w) => w.message)).toEqual([
+            '"{{tab:5}}" in the text becomes a Tab stop in Snipsy',
+        ]);
+        expect(prepareTabstops(r.snippets.b ?? "").fields).toBe(true);
+    });
+
+    it("a literal `$|` with two stops keeps both fields and does not warn", () => {
+        const r = textSnippetsDataToSnippets(data("two : $| a$tb$b $tb$"));
+        expect(r.snippets).toEqual({ two: "$| a{{tab:1}}b $2" });
+        expect(r.warnings).toEqual([]);
+    });
+
+    it("custom stop markers glued to text are fields (x##y##z)", () => {
+        const r = textSnippetsDataToSnippets(data("c : x##y##z", { stopSymbol: "##" }));
+        expect(r.snippets).toEqual({ c: "x{{tab:1}}y{{tab:2}}z" });
+        expect(r.warnings).toEqual([]);
+    });
+
+    it("no stop is lost: Snipsy inserts the same text with a field where each marker stood", async () => {
+        const records = [
+            "$tb$$tb$abc$end$",
+            "$tb$$tb$abc",
+            "$tb$$tb$.5 $tb$",
+            "\\$tb$$tb$ x",
+            "$tb$ ".repeat(12) + "$tb$z",
+            "a$tb$b$tb$c$tb$d $tb$ $tb$",
+            "```js$nl$console.log($tb$, $tb$)$nl$```",
+            "```$tb$$nl$$end$$nl$```",
+            "`$tb$` and $tb$",
+            "use `git $tb$` then $tb$ and $tb$",
+            "`$5` $tb$ $tb$ `$tb$` costs $5",
+            "$tb$ $tb$ ```$nl$$tb$$nl$```$nl$$tb$",
         ];
-        for (const [i, [record, literalInCode]] of records.entries()) {
-            const out = textSnippetsDataToSnippets(data(`t${i} : ${record}`)).snippets[`t${i}`] ?? "";
-            const ranges = codeRanges(out);
-            const inCode = (at: number): boolean => ranges.some(([from, to]) => at >= from && at < to);
-            const hits = [...out.matchAll(/\$[1-9]/g)].map((m) => m.index ?? 0);
-            expect(countTabstops(out), out).toBe(hits.filter((at) => !inCode(at)).length);
-            expect(hits.filter(inCode).length, out).toBe(literalInCode);
+        const ctx = { isInCode: false, isInMath: false, isInFrontmatter: false, now: new Date("2026-12-26T10:00:00") };
+        for (const [i, record] of records.entries()) {
+            const imported = textSnippetsDataToSnippets(data(`t${i} : ${record}`));
+            // What Text Snippets leaves in the note once Tab has eaten every marker, and where its stops and its end marker were.
+            const source = record.split("$nl$").join("\n");
+            const stops: number[] = [];
+            let end: number | undefined;
+            const plain = source.split(/(\$tb\$|\$end\$)/).reduce((acc, piece) => {
+                if (piece === "$tb$") stops.push(acc.length);
+                if (piece === "$end$") end ??= acc.length;
+                return piece === "$tb$" || piece === "$end$" ? acc : acc + piece;
+            }, "");
+            const got = await applyPlaceholders(imported.snippets[`t${i}`] ?? "", ctx);
+            expect(got.text, record).toBe(plain);
+            // One stop plus an end marker: the end is field 2. Otherwise it is the final caret.
+            const lone = stops.length === 1 && end !== undefined;
+            expect(got.fields, record).toEqual(lone ? [...stops, end] : stops);
+            expect(got.finalDelta, record).toBe(lone ? undefined : end);
+            expect(imported.warnings.filter((w) => !w.message.startsWith("literal $1 to $9 escaped")), record).toEqual([]);
         }
     });
 
-    it("regression: a stop inside a fenced code block is not numbered (the first is the cursor, as at base)", () => {
-        const r = textSnippetsDataToSnippets(data("f : ```js$nl$console.log($tb$)$nl$```"));
-        expect(r.snippets.f).toBe("```js\nconsole.log($|)\n```");
-        expect(r.warnings).toEqual([]);
-    });
-
-    it("regression: a lone stop in code with an end marker is removed with a code warning, not 'single tab stop ignored'", () => {
-        const r = textSnippetsDataToSnippets(data("f : ```$tb$$nl$$end$$nl$```"));
-        expect(r.snippets.f).toBe("```\n$|\n```");
-        expect(r.warnings.map((w) => w.message)).toEqual(["tab stop inside code removed"]);
-    });
-
-    it("regression: a stop inside inline code is not numbered", () => {
-        const a = textSnippetsDataToSnippets(data("a : `$tb$` and $tb$"));
-        expect(a.snippets.a).toBe("`$|` and $1");
-        const b = textSnippetsDataToSnippets(data("b : use `git $tb$` then $tb$ and $tb$"));
-        expect(b.snippets.b).toBe("use `git $|` then $1 and $2");
-        expect(b.warnings).toEqual([]);
-    });
-
-    it("a second stop in code (cursor already taken) is removed with a code warning", () => {
-        const r = textSnippetsDataToSnippets(data("c : `$tb$` `$tb$` $tb$ $tb$"));
-        expect(r.snippets.c).toBe("`$|` `` $1 $2");
-        expect(r.warnings.map((w) => w.message)).toEqual(["tab stop inside code removed"]);
-    });
-
-    it("with an end marker an unreadable stop is removed (the end marker keeps the cursor)", () => {
-        const r = textSnippetsDataToSnippets(data("g : a$tb$b $tb$ c$end$"));
-        expect(r.snippets).toEqual({ g: "ab $1 c$|" });
-        expect(r.warnings.map((w) => w.message)).toEqual([
-            "tab stop next to text or a backslash removed",
-            "single tab stop ignored, cursor goes to the end marker",
+    it("a literal {{tab:N}} in the text is kept and warned about", () => {
+        const r = textSnippetsDataToSnippets(data("lit : see {{tab:1}} here"));
+        expect(r.snippets).toEqual({ lit: "see {{tab:1}} here" });
+        expect(r.warnings).toEqual([
+            { trigger: "lit", message: '"{{tab:1}}" in the text becomes a Tab stop in Snipsy' },
         ]);
     });
 
-    it("regression: a lone $tb$ glued to text still becomes the cursor (a$tb$b -> a$|b)", () => {
-        const r = textSnippetsDataToSnippets(data("one : a$tb$b"));
-        expect(r.snippets).toEqual({ one: "a$|b" });
-        expect(r.warnings).toEqual([]);
-    });
-
-    it("regression: custom stop markers glued to text keep the cursor (x##y##z -> x$|yz)", () => {
-        const r = textSnippetsDataToSnippets(data("c : x##y##z", { stopSymbol: "##" }));
-        expect(r.snippets).toEqual({ c: "x$|yz" });
-        expect(r.warnings).toEqual([{ trigger: "c", message: "tab stop next to text or a backslash removed" }]);
+    it("a literal {{tab:1}} and a stop marker share one number: the text is kept and the warning says why", () => {
+        const r = textSnippetsDataToSnippets(data("a : x {{tab:1}} $tb$ y $tb$"));
+        expect(r.snippets).toEqual({ a: "x {{tab:1}} $1 y $2" });
+        expect(r.warnings).toEqual([
+            { trigger: "a", message: '"{{tab:1}}" in the text becomes a Tab stop in Snipsy' },
+        ]);
     });
 
     it("a literal $5 next to stop markers is escaped, not turned into a field", () => {
@@ -264,7 +289,7 @@ describe("textSnippetsDataToSnippets: markers", () => {
     });
 
     it("a stop-marker stand-in character inside the data is not a stop", () => {
-        const r = textSnippetsDataToSnippets(data("s : a\uE004b $tb$ $tb$"));
+        const r = textSnippetsDataToSnippets(data("s : a\uE004b\uE006 $tb$ $tb$"));
         expect(r.snippets).toEqual({ s: "ab $1 $2" });
     });
 
@@ -282,10 +307,9 @@ describe("textSnippetsDataToSnippets: markers", () => {
         const r = textSnippetsDataToSnippets(
             data("all : $tb$ A$nl$\n$pst$$end$B$end$"),
         );
-        expect(r.snippets).toEqual({ all: "$1 A\n$clipboard$|B" });
+        expect(r.snippets).toEqual({ all: "$1 A\n$clipboard{{tab:2}}B" });
         expect(r.warnings.map((w) => w.message).sort()).toEqual([
             "extra cursor markers removed, only the first is kept",
-            "single tab stop ignored, cursor goes to the end marker",
         ]);
     });
 
@@ -298,10 +322,8 @@ describe("textSnippetsDataToSnippets: markers", () => {
                 newlineSymbol: "~~",
             }),
         );
-        expect(r.snippets).toEqual({ a: "[[$|]] $clipboard $1 \n" });
-        expect(r.warnings).toEqual([
-            { trigger: "a", message: "single tab stop ignored, cursor goes to the end marker" },
-        ]);
+        expect(r.snippets).toEqual({ a: "[[$2]] $clipboard $1 \n" });
+        expect(r.warnings).toEqual([]);
     });
 
     it("falls back to defaults for empty or wrong-typed markers", () => {
@@ -447,8 +469,25 @@ describe("textSnippetsDataToSnippets: skips", () => {
         expect(r.skipped.map((s) => s.reason)).toEqual([
             "empty trigger",
             "empty replacement",
-            "empty replacement",
+            "only tab stops or cursor markers, nothing to insert",
         ]);
+    });
+
+    it("skips records that hold only stops or cursor markers, however they are written", () => {
+        const r = textSnippetsDataToSnippets(data([
+            `ten : ${"$tb$".repeat(10)}`,
+            "lit : {{tab:1}}{{tab:2}}",
+            "end : $end$",
+            "mix : $tb$$end$$tb$",
+            "keep : $tb$x",
+        ].join("\n")));
+        expect(r.snippets).toEqual({ keep: "$|x" });
+        expect(r.skipped).toEqual(
+            ["ten", "lit", "end", "mix"].map((trigger) => ({
+                trigger,
+                reason: "only tab stops or cursor markers, nothing to insert",
+            })),
+        );
     });
 
     it("skips a replacement over the install limit", () => {

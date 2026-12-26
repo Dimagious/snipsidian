@@ -5,6 +5,7 @@ import { insertSnippetAtCursor, wrapSelectionWithSnippet } from "../../adapters/
 import { startFieldSessionInEditor } from "../../adapters/field-session";
 import { clock } from "../../adapters/clock";
 import { readClipboardSafe } from "../../adapters/clipboard";
+import { findTabstops } from "../../engine/placeholders";
 import { PICKER_HOST_CLASS } from "../utils/style-hooks";
 
 /**
@@ -341,17 +342,8 @@ export class SnippetPickerModal extends Modal {
             }
 
             if (preview.tabstops && preview.tabstops.length > 0) {
-                for (const tabstop of preview.tabstops) {
-                    const regex = new RegExp(`\\$${tabstop}`, 'g');
-                    let match;
-                    while ((match = regex.exec(text)) !== null) {
-                        markers.push({
-                            index: match.index,
-                            length: match[0].length,
-                            type: 'tabstop',
-                            text: match[0],
-                        });
-                    }
+                for (const { index, length } of findTabstops(text)) {
+                    markers.push({ index, length, type: 'tabstop', text: text.slice(index, index + length) });
                 }
             }
 

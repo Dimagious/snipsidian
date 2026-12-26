@@ -503,6 +503,15 @@ describe("adapters/obsidian-editor: wrapSelectionWithSnippet", () => {
         expect(ed.getLine(0)).toBe("<w||>");
     });
 
+    it("{{tab:N}} in code: the first field takes the selection, the others are fields, ten and up included", async () => {
+        const ed = new MockEditor("w");
+        ed.setCursor({ line: 0, ch: 1 });
+        ed.selection = "w";
+        const stops = await wrapSelectionWithSnippet(asEditor(ed), "`f({{tab:1}}, {{tab:2}}x, $1)`{{tab:12}}s");
+        expect(ed.getLine(0)).toBe("`f(w, x, $1)`s");
+        expect(stops?.fields).toEqual(["`f(w, ".length, "`f(w, x, $1)`".length]);
+    });
+
     it("should place cursor correctly for multiline wrapping template", async () => {
         const ed = new MockEditor("Hello world");
         ed.setCursor({ line: 0, ch: 11 });

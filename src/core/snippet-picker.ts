@@ -1,3 +1,4 @@
+import { findTabstops } from "../engine/placeholders";
 import type { SnippetItem, SnippetSearchQuery } from "../types";
 
 /** Result of a picker search. `items` is truncated to `q.limit`;
@@ -95,14 +96,9 @@ export class SnippetPickerService implements SnippetPickerAPI {
             cursorIdx = cursorMatch;
         }
 
-        // Find $1, $2, ... $n (tabstops)
-        const tabstopRegex = /\$(\d+)/g;
-        let match;
-        while ((match = tabstopRegex.exec(text)) !== null) {
-            const tabstopNum = parseInt(match[1] || "0", 10);
-            if (!tabstops.includes(tabstopNum)) {
-                tabstops.push(tabstopNum);
-            }
+        // The fields the engine reads (not `$1` in code, `\$1`, `$0`): `$N` and `{{tab:N}}`
+        for (const { n } of findTabstops(text)) {
+            if (!tabstops.includes(n)) tabstops.push(n);
         }
 
         // Sort tabstops in order

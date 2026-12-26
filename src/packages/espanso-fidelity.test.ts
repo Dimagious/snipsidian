@@ -101,7 +101,7 @@ describe("B-266 literal path: a dollar amount stays text", () => {
 });
 
 describe("B-266 literal path: placeholders written as plain text are skipped", () => {
-    it.each(["$date", "$time", "$filename", "$clipboard"])("plain %s", (token) => {
+    it.each(["$date", "$time", "$filename", "$clipboard", "{{tab:1}}"])("plain %s", (token) => {
         const skip = skipOf(literal(`due ${token} ok`));
         expect(skip.trigger).toBe("t");
         expect(skip.reason).toContain(`"${token}"`);
@@ -235,7 +235,7 @@ describe("B-266 regex path: the replacement is read the same way", () => {
         expect(await insertedPattern(regexMatch(String.raw`x(?P<n>\S+)`, "$2 {{n}}"), "x$1")).toBe("$2 $1");
     });
 
-    it.each(["$date", "$time", "$filename", "$clipboard", "{{date:YYYY}}", "{{time:}}"])("plain %s is skipped as a regex match", (token) => {
+    it.each(["$date", "$time", "$filename", "$clipboard", "{{date:YYYY}}", "{{time:}}", "{{tab:1}}"])("plain %s is skipped as a regex match", (token) => {
         const skip = skipOf(regexMatch(String.raw`pay(?P<n>\d)`, `{{n}} ${token}`));
         expect(skip.kind).toBe("regex");
         expect(skip.trigger).toBe(String.raw`regex:pay(?P<n>\d)`);

@@ -180,14 +180,14 @@ describe("TextSnippetsSection", () => {
         plugin.settings.snippets["other/bad trigger"] = "y";
         files.set(
             SOURCE,
-            JSON.stringify({ snippets_file: "ok : fine\nbad trigger : x\nform : a$tb$b $tb$c" }),
+            JSON.stringify({ snippets_file: "ok : fine\nbad trigger : x\nform : a$end$b $end$c" }),
         );
         await clickAndSettle(mount());
         await apply();
         expect(plugin.settings.snippets["text-snippets/ok"]).toBe("fine");
         const notice = noticeCalls.find((m) => m.startsWith("Imported 2"));
         expect(notice).toContain("1 skipped: bad trigger");
-        expect(notice).toContain("form (tab stop next to text or a backslash removed)");
+        expect(notice).toContain("form (extra cursor markers removed, only the first is kept)");
     });
 
     it("B-257: a second import after an update adds the triggers with spaces and says how they expand", async () => {

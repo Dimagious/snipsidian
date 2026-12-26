@@ -174,7 +174,8 @@ press Tab. The dialog and the edit form say so when you type one.
 | Placeholder | Becomes |
 |---|---|
 | `$\|` | where the cursor lands after expanding; with fields, the last stop Tab reaches |
-| `$1`..`$9` | fields, see [Fields](#fields-tab-stops). From the picker over a selection, the first `$1` receives the selected text. A snippet with a single `$1` (and no other field) puts the caret there: `[$1](url)` puts the caret between the brackets, no Tab needed. Not a field: `$1` followed by a letter, digit or `_` (`$10`, `$1x`, `$1é`), by `.` or `,` and a digit (`$1.50`, `$1,000`), or inside a code block or `inline code`. `$5 each` is still a tabstop, so write `\$5` for a literal dollar amount |
+| `$1`..`$9` | fields, see [Fields](#fields-tab-stops). From the picker over a selection, the first `$1` receives the selected text. A snippet with a single `$1` (and no other field) puts the caret there: `[$1](url)` puts the caret between the brackets, no Tab needed. Not a field: `$1` followed by a letter, digit or `_` (`$10`, `$1x`, `$1é`), by `.` or `,` and a digit (`$1.50`, `$1,000`), or inside a code block or `inline code` of the snippet; write `{{tab:1}}` there. `$5 each` is still a tabstop, so write `\$5` for a literal dollar amount |
+| `{{tab:1}}`..`{{tab:99}}` | the same fields, for places where `$1` has to stay text: in code, or right next to a letter or digit (`img{{tab:1}}.png`). See [Fields](#fields-tab-stops) |
 | `$date` | today, `YYYY-MM-DD` |
 | `$time` | now, `HH:mm` |
 | `{{date}}`, `{{time}}` | today / now in `YYYY-MM-DD` / `HH:mm`, the same tokens as core Templates |
@@ -192,6 +193,10 @@ Tab again and the caret leaves the snippet.
 
 - **Order:** ascending number, and left to right for equal numbers. Each `$N` is its own stop: the
   same number twice is two stops, not one mirrored field.
+- **In code and next to text:** a bare `$1` is left alone inside a code block or `inline code` of the
+  snippet (it is an argument in a shell script) and right before a letter or digit (`$10`, `$1.50`).
+  `{{tab:1}}` is a field in all of those places: `` `git commit -m "{{tab:1}}"` ``, `img{{tab:2}}x`.
+  Both spellings share one order, and `{{tab:N}}` goes up to 99.
 - **Last stop:** the `$|` of the snippet. Without one, the caret ends up where it would be with no
   fields at all: right after the inserted text for **Expand trigger at cursor** and the picker, and
   after the separator you typed (the space, or the start of the next line after Enter) when the
@@ -261,7 +266,7 @@ A rule is written `/body$/flags`, as in JavaScript.
 | `{{0}}` | the whole match |
 | `{{1}}` to `{{9}}` | what group 1 to 9 matched; empty when that group did not take part, or the pattern has no such group (the editor warns about the second case) |
 | `{{name}}` | what the named group `(?<name>...)` matched. A name that is no group of the pattern stays as written |
-| `$\|`, `$1` to `$9`, `$date`, `$time`, `$filename`, `$clipboard`, `{{date:FMT}}`, `{{title}}`, `{{notedate:FMT}}` | the same as in a snippet, see [Placeholders](#placeholders) |
+| `$\|`, `$1` to `$9`, `{{tab:1}}`, `$date`, `$time`, `$filename`, `$clipboard`, `{{date:FMT}}`, `{{title}}`, `{{notedate:FMT}}` | the same as in a snippet, see [Placeholders](#placeholders) |
 
 `$1` is a Tab stop (a [field](#fields-tab-stops)), not a capture. Captures are written `{{1}}`, so
 the two never mix. The editor says so under the replacement field.
@@ -534,18 +539,20 @@ Coming from the Text Snippets plugin (`text-snippets-obsidian`)? Press **Import*
 what it cannot take, shows a preview, and installs the rest into a `text-snippets` group once you
 press **Apply**. Nothing in the other plugin is changed. `$end$` becomes `$|`, `$pst$` becomes
 `$clipboard`, `$nl$` becomes a line break, and `$tb$` tab stops become fields `$1`, `$2`... in the order they appear (Tab walks
-them, see [Fields](#fields-tab-stops); up to nine, the rest are removed and named). Your custom marker symbols are honored. If a trigger
+them, see [Fields](#fields-tab-stops)). Your custom marker symbols are honored. If a trigger
 appears twice, the later one wins, like it does there, and the plugin's default sample snippet is
 skipped. A few small deviations are deliberate: a second `$end$` is removed (the original left it as
 text), every `$pst$` is replaced, triggers are trimmed and a leading or trailing `:` is stripped, text after
 a second ` : ` is kept, and a snippet with `$end$` and tab stops ends at `$end$` after the last field.
-A tab stop glued to a letter, digit or backslash (`a$tb$b`) cannot be a field in Snipsy. With no
-`$end$` the first such stop becomes the cursor, as before fields existed (`a$tb$b` becomes `a$|b`);
-any other one is removed with a warning, so a snippet that relies on several glued stops loses all
-but the first. A single tab stop next to `$end$` is ignored because one field is only the caret.
+The preview warns about a literal `{{tab:N}}` in a record (Snipsy reads it as a field) and about a
+literal `$|` anywhere in a record with one `$tb$` and no `$end$` (the cursor goes to `$|` and the
+stop is dropped), and skips a record made only of tab stops or cursor markers.
+A tab stop in fenced code or inline code, glued to a letter, digit or backslash, or past the ninth is
+written `{{tab:N}}` (`a$tb$b$tb$c` becomes `a{{tab:1}}b{{tab:2}}c`), so every stop comes across. With a
+single tab stop and `$end$` the caret starts at the stop, as it did there, and Tab goes on to `$end$`.
 A literal `$1`..`$9` in a snippet that also has tab stops is escaped (`\$5`) and reported, so it
-stays text. Tab stops inside fenced code or inline code are literal in Snipsy, so they are treated
-like glued ones (the first becomes the cursor, any other is removed with a warning).
+stays text. If you imported before Snipsy had `{{tab:N}}`, stops in code or next to text were dropped then:
+run the import again and choose **Overwrite** for the snippets it lists as conflicts.
 Triggers in any language are kept (`прив`, `δ`, `café`, `日付`), normalised so an accent typed in the
 editor matches whichever way the keyboard composes it. Symbols and emoji are kept too (`@me`, `#t`, `50%`, `€`,
 `😀`, `❤️`, `👨‍👩‍👧`), and an emoji has to be typed the way it was saved: `❤` without its color is another
@@ -661,8 +668,8 @@ Yes. The plugin is not desktop-only, and the picker fits a phone screen.
 
 Yes, when a snippet has two or more of them: Tab jumps from one to the next, then to `$|` or the
 end of the snippet. A snippet with a single `$1` just puts the caret there. `$1` also takes the
-selected text when you insert from the picker over a selection. See
-[Fields](#fields-tab-stops).
+selected text when you insert from the picker over a selection. In code, or right next to a letter,
+write `{{tab:1}}`. See [Fields](#fields-tab-stops).
 
 </details>
 

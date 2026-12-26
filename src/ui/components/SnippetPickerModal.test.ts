@@ -61,6 +61,17 @@ describe("SnippetPickerModal — host class (B-189)", () => {
     });
 });
 
+describe("SnippetPickerModal: tab stops in the preview", () => {
+    // Only `{{tab:1}}` and `$2` are fields: `$10`, `\\$3`, `$4` in code and `$0` stay plain.
+    const RAW = "`f({{tab:1}}, $4)` $2 $10 \\$3 $0";
+    it("highlights $N and {{tab:N}} whole, and keeps the text as written", () => {
+        const { modal } = mount({ snippets: [makeSnippet({ trigger: ":f", replacement: RAW })] });
+        const marks = Array.from(modal.contentEl.querySelectorAll(".snippet-highlight-tabstop"), (el) => el.textContent);
+        expect(marks).toEqual(["{{tab:1}}", "$2"]);
+        expect(modal.contentEl.querySelector(".snippet-preview-text-container")?.textContent).toBe(RAW);
+    });
+});
+
 describe("SnippetPickerModal — title differentiates Insert vs Wrap (U-002)", () => {
     it("renders 'Insert snippet' when there is no editor selection", () => {
         const { modal } = mount({
@@ -339,6 +350,24 @@ describe("SnippetPickerModal: B-243 field sessions after insert", () => {
     it("a snippet with two fields opens a session in the editor's CM6 view", async () => {
         const { modal, editor } = mount({
             snippets: [makeSnippet({ trigger: ":lnk", replacement: "[$1]($2)" })],
+        });
+        const state = EditorState.create({ doc: "hello world[]()", extensions: [buildFieldSessionExtension()] });
+        const view = {
+            state,
+            composing: false,
+            dispatch(spec: Parameters<EditorState["update"]>[0]) {
+                this.state = this.state.update(spec).state;
+            },
+        };
+        Object.assign(editor, { cm: view });
+        await pressEnter(modal);
+        expect(editor.value()).toBe("hello world[]()");
+        expect(view.state.field(fieldSessionField)?.stops.map((s) => s.from)).toEqual([12, 14]);
+    });
+
+    it("a snippet with {{tab:N}} fields opens a session too", async () => {
+        const { modal, editor } = mount({
+            snippets: [makeSnippet({ trigger: ":lnk", replacement: "[{{tab:1}}]({{tab:2}})" })],
         });
         const state = EditorState.create({ doc: "hello world[]()", extensions: [buildFieldSessionExtension()] });
         const view = {
