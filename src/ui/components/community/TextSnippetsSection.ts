@@ -5,6 +5,7 @@ import {
   sameCharacters,
   TEXT_SNIPPETS_PLUGIN_ID,
   textSnippetsDataToSnippets,
+  withSelectionNotes,
   type TextSnippetsImportResult,
 } from "../../../packages/text-snippets";
 import { PackagePreviewModal } from "../Modals";
@@ -175,7 +176,12 @@ export class TextSnippetsSection {
     const warningsKept = parsed.warnings.filter((w) =>
       Object.prototype.hasOwnProperty.call(plan.importable, w.trigger),
     );
-    parsed = { ...parsed, skipped: skippedAll, warnings: warningsKept };
+    parsed = {
+      ...parsed,
+      skipped: skippedAll,
+      warnings: warningsKept,
+      notes: withSelectionNotes(parsed.notes, Object.keys(plan.importable)),
+    };
     const parsedCount = Object.keys(plan.importable).length;
     const summary = formatTextSnippetsSummary(parsedCount, parsed);
     if (parsedCount === 0) {

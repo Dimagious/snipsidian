@@ -8,11 +8,16 @@ import {
     isCompoundTrigger,
     isSelectionTrigger,
     matchesCompoundCharset,
+    HAS_SEPARATOR_RE,
+    selectionCharsetProblem,
     matchesTriggerCharset,
     normalizeTrigger,
     resetEmojiPatternsForTests,
+    TRIGGER_CHARSET_DESCRIPTION,
     TRIGGER_CHARSET_RE,
+    TRIGGER_CHARSET_UNICODE_DESCRIPTION,
 } from "./triggers";
+import { DEFAULT_DELIMITERS, isSeparator } from "../shared/delimiters";
 
 describe("triggers.normalizeTrigger", () => {
     it("trims whitespace", () => {
@@ -59,6 +64,7 @@ describe("triggers.isBadTrigger", () => {
         expect(isBadTrigger("$x")).toBe(true);    // placeholder syntax
     });
     it("accepts spaces and separators inside: such a trigger expands from a selection (B-257)", () => {
+        for (const bad of ["...", "()", "?!", ", ."]) expect(isBadTrigger(bad), bad).toBe(true);
         for (const ok of ["a b", "a.b", "a:b", "e.g.", "- >", "(c)"]) expect(isBadTrigger(ok), ok).toBe(false);
     });
     it("accepts simple word-like triggers (latin or unicode letters)", () => {
@@ -117,6 +123,52 @@ describe("triggers.isSelectionTrigger (B-257)", () => {
         expect(matchesCompoundCharset("с уважением 👍", true)).toBe(true);
         expect(matchesCompoundCharset("a\u200Bb c", true)).toBe(false);
         expect(matchesCompoundCharset("a `b", true)).toBe(false);
+    });
+    it("punctuation and spaces alone are no selection trigger: at least one word has to be there", () => {
+        for (const bare of [".", "...", "()", "?!", ". .", "(:)"]) {
+            expect(isSelectionTrigger(bare), bare).toBe(false);
+            expect(matchesCompoundCharset(bare), bare).toBe(false);
+            expect(matchesCompoundCharset(bare, true), bare).toBe(false);
+            expect(selectionCharsetProblem(bare)).toBe("has only spaces and punctuation, no letter, number or symbol");
+        }
+        expect(isSelectionTrigger("e.g.")).toBe(true);
+        expect(matchesCompoundCharset("(c)")).toBe(true);
+    });
+    it("names the first word that fails and what is allowed", () => {
+        expect(selectionCharsetProblem("ok с уважением")).toBe(
+            `has the word "с", which can only contain ${TRIGGER_CHARSET_DESCRIPTION}`,
+        );
+        expect(selectionCharsetProblem("ok a\u200Bb", true)).toBe(
+            `has the word "a\u200Bb", which can only contain ${TRIGGER_CHARSET_UNICODE_DESCRIPTION}`,
+        );
+        expect(selectionCharsetProblem(`a ${"é".repeat(30)}`)).toBe(
+            `has the word "${"é".repeat(20)}…", which can only contain ${TRIGGER_CHARSET_DESCRIPTION}`,
+        );
+        expect(selectionCharsetProblem("best regards")).toBeNull();
+    });
+    it("a colon inside a word is a plain selection trigger that passes the default charset (a:b)", () => {
+        expect(isSelectionTrigger("a:b")).toBe(true);
+        expect(matchesCompoundCharset("a:b")).toBe(true);
+    });
+    it("the fixed separator test ties the DEFAULT set, whatever the setting says (B-258)", () => {
+        readSeparatorsFrom(() => "-<");
+        try {
+            for (const ch of DEFAULT_DELIMITERS) expect(HAS_SEPARATOR_RE.test(ch), JSON.stringify(ch)).toBe(true);
+            expect(HAS_SEPARATOR_RE.test("-")).toBe(false);
+        } finally {
+            readSeparatorsFrom(() => DEFAULT_SEPARATORS);
+        }
+    });
+    it("the separator test agrees with the default delimiters typing uses, both ways", () => {
+        readSeparatorsFrom(() => DEFAULT_SEPARATORS);
+        for (const d of DEFAULT_DELIMITERS) {
+            expect(HAS_SEPARATOR_RE.test(d), JSON.stringify(d)).toBe(true);
+            expect(isSeparator(d), JSON.stringify(d)).toBe(true);
+        }
+        for (const ch of ["a", "Z", "5", "_", "-", "<", "@", "€", "😀", "/", "#"]) {
+            expect(HAS_SEPARATOR_RE.test(ch), ch).toBe(false);
+            expect(isSeparator(ch), ch).toBe(false);
+        }
     });
 });
 

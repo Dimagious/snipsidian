@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { applyAddSnippet, planAddSnippet, planEditSnippet } from "./snippet-ops";
+import { RESERVED_TRIGGER_MESSAGE } from "../engine/triggers";
 import { makeDefaultSettings } from "../test/factories/plugin";
 import type { SnipSidianSettings } from "../types";
 
@@ -38,6 +39,11 @@ describe("snippet-ops.planAddSnippet", () => {
             ok: false,
             reason: "Invalid trigger: empty, or contains /, \\, $, a tab or a special space",
         });
+    });
+
+    it("names the reserved trigger instead of the generic reason", () => {
+        const plan = planAddSnippet({ trigger: "snipsy patterns", replacement: "x", group: "" }, withSnippets({}));
+        expect(plan).toEqual({ ok: false, reason: `Invalid trigger: ${RESERVED_TRIGGER_MESSAGE}` });
     });
 
     it("takes a trigger with spaces or separators (B-257), stored as written", () => {
@@ -351,5 +357,23 @@ describe("snippet-ops.planEditSnippet replacement cap (S-013, B-179)", () => {
     it("rejects replacing an in-range snippet with an oversize one even on rename", () => {
         const settings = withSnippets({ a: "short" });
         expect(planEditSnippet("a", { triggerName: "b", replacement: "x".repeat(10001) }, settings).ok).toBe(false);
+    });
+});
+
+describe("snippet-ops: triggers with no word (B-257)", () => {
+    it.each(["...", "()", "?!", "  "])("planAddSnippet refuses %j with the no-word reason", (t) => {
+        const plan = planAddSnippet({ trigger: t, replacement: "x", group: "" }, withSnippets({}));
+        expect(plan.ok).toBe(false);
+        if (!plan.ok && t.trim() !== "") expect(plan.reason).toBe("Invalid trigger: it has only spaces and punctuation, no letter, number or symbol");
+    });
+
+    it("planEditSnippet refuses renaming a snippet to ...", () => {
+        const plan = planEditSnippet("a", { triggerName: "...", replacement: "x" }, withSnippets({ a: "y" }));
+        expect(plan.ok).toBe(false);
+        if (!plan.ok) expect(plan.reason).toContain("has only spaces and punctuation");
+    });
+
+    it.each(["e.g.", "(c)", "a b"])("still accepts %j", (t) => {
+        expect(planAddSnippet({ trigger: t, replacement: "x", group: "" }, withSnippets({})).ok).toBe(true);
     });
 });

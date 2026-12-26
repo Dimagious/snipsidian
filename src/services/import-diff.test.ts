@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { RESERVED_TRIGGER_MESSAGE } from "../engine/triggers";
 import { computeImportDiff, currentValuesForRejected, filterImportKeys } from "./import-diff";
 
 /**
@@ -122,6 +123,12 @@ describe("filterImportKeys / computeImportDiff trigger checks (B-177)", () => {
         expect(Object.keys(filterImportKeys({ "g/-": "x" }).accepted)).toEqual([]);
     });
 
+    it("names the reserved trigger, grouped or not, and not as the generic reason", () => {
+        const { accepted, rejected } = filterImportKeys({ "g/snipsy patterns": "x", ok: "y" });
+        expect(accepted).toEqual({ ok: "y" });
+        expect(rejected.map((r) => r.reason)).toEqual([RESERVED_TRIGGER_MESSAGE]);
+    });
+
     it("rejects `$`, a tab, nested `/` and an empty trigger", () => {
         const { accepted, rejected } = filterImportKeys({
             "a$b": "x",
@@ -212,5 +219,17 @@ describe("filterImportKeys / computeImportDiff trigger checks (B-177)", () => {
         expect(diff.rejected.map((r) => r.key)).toEqual(["-"]);
         expect(diff.unchangedCount).toBe(1);
         expect(diff.removed.map((r) => r.key)).toEqual(["old"]);
+    });
+});
+
+describe("filterImportKeys: triggers with no word (B-257)", () => {
+    it.each(["...", "()", "?!", "g/..."])("rejects %s with the no-word reason", (k) => {
+        const { accepted, rejected } = filterImportKeys({ [k]: "x" });
+        expect(accepted).toEqual({});
+        expect(rejected[0]?.reason).toBe("trigger has only spaces and punctuation, no letter, number or symbol");
+    });
+
+    it.each(["e.g.", "(c)", "a b"])("accepts %s", (k) => {
+        expect(filterImportKeys({ [k]: "x" }).accepted).toEqual({ [k]: "x" });
     });
 });

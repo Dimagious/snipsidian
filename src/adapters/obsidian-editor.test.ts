@@ -2084,6 +2084,20 @@ describe("adapters/obsidian-editor: B-255 manual expansion (selection, caret ins
             }
         });
 
+        it("expand from a backward selection too (the caret at the start of the text)", async () => {
+            const ed = at("so, best regards!", 4, "best regards");
+            ed.anchor = { line: 0, ch: 16 };
+            expect(ed.getCursor("from")).toEqual({ line: 0, ch: 4 });
+            expect(ed.getCursor("to")).toEqual({ line: 0, ch: 16 });
+            const result = await tryExpandAtCursor(asEditor(ed), phrases, deps);
+            expect(result?.original).toBe("best regards");
+            expect([ed.getLine(0), ed.getLine(1)]).toEqual(["so, Best,", "Dmitriy!"]);
+            const plain = at("say brb now", 4, "brb");
+            plain.anchor = { line: 0, ch: 7 };
+            expect((await tryExpandAtCursor(asEditor(plain), dict, deps))?.original).toBe("brb");
+            expect(plain.getLine(0)).toBe("say be right back now");
+        });
+
         it("take their separators with them", async () => {
             const ed = at("see e.g. this", 8, "e.g.");
             await tryExpandAtCursor(asEditor(ed), phrases, deps);
