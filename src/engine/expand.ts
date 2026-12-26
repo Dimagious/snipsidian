@@ -4,13 +4,13 @@ import { findTrigger } from "./match";
 import { applyPlaceholders } from "./placeholders";
 import { matchPatternsInOrder, safePatternReplacement, type CompiledRule, type PatternMatch } from "./patterns";
 import { buildEdit } from "./edit";
-import { DEFAULT_DELIMITERS } from "../shared/delimiters";
+import { wordDelimiters } from "../shared/delimiters";
 
 export async function expand(
     input: ExpandInput,
     dict: Dict,
     ctx: ExpandContext,
-    delimiters = DEFAULT_DELIMITERS,
+    delimiters = wordDelimiters(),
     /** ADR-0008: compiled pattern rules, tried after a literal miss. */
     patterns: readonly CompiledRule[] = [],
     /** ADR-0008: the keystroke was a typed character (not the Enter key, not the command), so instant rules may

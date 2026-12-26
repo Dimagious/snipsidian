@@ -391,6 +391,32 @@ describe("BasicTab — Expansion section (B-137/B-150)", () => {
         });
     });
 
+    describe("Word separators row (B-258)", () => {
+        const row = (root: HTMLElement): HTMLElement => rowByTitle(root, "Word separators");
+        const input = (root: HTMLElement): HTMLInputElement => row(root).querySelector("input[type=text]") as HTMLInputElement;
+
+        it("shows the default set and saves what is typed, keeping the other expansion settings", async () => {
+            plugin.settings.expansion = { onTab: true };
+            const { root } = mount();
+            expect(groupBody(root, "Expansion").contains(row(root))).toBe(true);
+            expect(input(root).value).toBe(".,!?;:()[]{}\"'");
+            input(root).value = ".,-";
+            input(root).dispatchEvent(new Event("input"));
+            input(root).dispatchEvent(new Event("change"));
+            await flush();
+            expect(plugin.settings.expansion).toEqual({ onTab: true, separators: ".,-" });
+            expect(input(mount().root).value).toBe(".,-");
+        });
+
+        it("names the snippets an added character cuts", () => {
+            plugin.settings.snippets = { "->": "x" };
+            const desc = (): string => row(mount().root).querySelector(".setting-item-description")?.textContent ?? "";
+            expect(desc()).not.toContain("1 trigger");
+            plugin.settings.expansion = { separators: "->" };
+            expect(desc()).toContain("1 trigger holds one of the added characters");
+        });
+    });
+
     describe("Manual expansion rows (B-255)", () => {
         const typeRow = (root: HTMLElement): HTMLElement => rowByTitle(root, "Expand while typing");
         const tabRow = (root: HTMLElement): HTMLElement => rowByTitle(root, "Expand on Tab");

@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect } from "vitest";
 import {
     applyDeadTriggerRenames,
     isDeadTriggerKey,
@@ -6,6 +6,7 @@ import {
     validateDeadTriggerRenames,
 } from "./fix-dead-triggers";
 import { findTrigger } from "../engine/match";
+import { DEFAULT_SEPARATORS, readSeparatorsFrom } from "../shared/delimiters";
 import { getDict } from "../store/snippets";
 
 /** Type `text` char by char; returns the match at the last char, if any. */
@@ -202,5 +203,15 @@ describe("through the real matcher (B-183 regression)", () => {
         expect(m?.fromCh).toBe(0);
         // still not reachable as `:smile:`
         expect(typeAndMatch(":smile: ", dict)).toBeNull();
+    });
+});
+
+describe("with `:` taken out of the word separators (B-258)", () => {
+    afterEach(() => readSeparatorsFrom(() => DEFAULT_SEPARATORS));
+
+    it("nothing is dead: the trigger is typed whole", () => {
+        expect(isDeadTriggerKey("emoji/:smile:")).toBe(true);
+        readSeparatorsFrom(() => ".");
+        expect(isDeadTriggerKey("emoji/:smile:")).toBe(false);
     });
 });

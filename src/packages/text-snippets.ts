@@ -13,12 +13,13 @@ import {
     TRIGGER_CHARSET_UNICODE_DESCRIPTION,
     findInvisibleTriggerChar,
     isBadTrigger,
+    isCompoundTrigger,
     isSelectionTrigger,
-    matchesSelectionCharset,
+    matchesCompoundCharset,
     matchesTriggerCharset,
     normalizeTrigger,
 } from "../engine/triggers";
-import { DEFAULT_DELIMITERS } from "../shared/delimiters";
+import { cleanSeparators } from "../shared/delimiters";
 import { INSTALL_MAX_REPLACEMENT_LEN, INSTALL_MAX_TRIGGER_LEN } from "../services/package-validator";
 
 /** Id of the abandoned "Text Snippets" community plugin (B-174). */
@@ -46,10 +47,13 @@ export interface TextSnippetsImportResult {
     snippets: Record<string, string>;
     skipped: TextSnippetsSkip[];
     warnings: TextSnippetsWarning[];
-    /** Import-wide remarks that belong to no single snippet (today: the
-     *  source plugin's custom word delimiters). Plain text made here,
-     *  never from the file. */
+    /** Import-wide remarks that belong to no single snippet (today: how
+     *  triggers with spaces expand). Plain text made here, never from the
+     *  file. */
     notes: string[];
+    /** B-258: the word delimiters set there, as Snipsy separators. Absent
+     *  when they are that plugin's defaults. */
+    separators?: string;
 }
 
 /** Defaults of the source plugin (`main.ts` v0.1.2). */
@@ -249,19 +253,28 @@ function triggerProblem(trigger: string): string | null {
     if (isBadTrigger(trigger)) return "trigger contains /, \\, $, a tab or a special space, which Snipsy can't use";
     const invisible = findInvisibleTriggerChar(trigger);
     if (invisible) return `trigger contains an invisible character (${invisible})`;
-    if (isSelectionTrigger(trigger)) {
-        return matchesSelectionCharset(trigger, true) ? null : "trigger contains characters Snipsy can't use";
+    if (isCompoundTrigger(trigger)) {
+        return matchesCompoundCharset(trigger, true) ? null : "trigger contains characters Snipsy can't use";
     }
     if (!matchesTriggerCharset(trigger, true)) return `trigger can only contain ${TRIGGER_CHARSET_UNICODE_DESCRIPTION}`;
     return null;
 }
 
-/** Snipsy's word separators are fixed; say so when the source plugin's
- *  were customised, so nothing is silently different. */
-function delimiterNotes(wordDelimiters: unknown): string[] {
-    if (typeof wordDelimiters !== "string" || wordDelimiters === DEFAULT_WORD_DELIMITERS) return [];
-    const list = DEFAULT_DELIMITERS.filter((d) => d.trim().length > 0).join(" ");
-    return [`Snipsy uses its own word separators (space, Tab, Enter and ${list}), not the delimiters set in Text Snippets`];
+/**
+ * B-258: the source plugin's `wordDelimiters` as Snipsy separators, or
+ * `undefined` when they were never changed. Its defaults also hold
+ * `$ < > \\ /`; those are not carried over, because `<` and `>` would turn off
+ * arrows such as `->` for someone who never chose them.
+ */
+export function customSeparators(wordDelimiters: unknown): string | undefined {
+    if (typeof wordDelimiters !== "string") return undefined;
+    const chars = cleanSeparators(wordDelimiters);
+    return sameCharacters(chars, DEFAULT_WORD_DELIMITERS) ? undefined : chars;
+}
+
+/** Two sets of characters, each without repeats: equal whatever the order. */
+export function sameCharacters(a: string, b: string): boolean {
+    return a.length === b.length && Array.from(a).every((ch) => b.includes(ch));
 }
 
 /** B-257: these came across but typing will not expand them, so say how to. */
@@ -386,5 +399,11 @@ export function textSnippetsDataToSnippets(jsonText: string): TextSnippetsImport
     const snippets = Object.fromEntries(
         Array.from(found, ([trigger, { replace }]): [string, string] => [trigger, replace]),
     );
-    return { snippets, skipped, warnings: warningList, notes: [...selectionNotes(found.keys()), ...delimiterNotes(obj.wordDelimiters)] };
+    return {
+        snippets,
+        skipped,
+        warnings: warningList,
+        notes: selectionNotes(found.keys()),
+        separators: customSeparators(obj.wordDelimiters),
+    };
 }

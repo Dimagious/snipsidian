@@ -18,7 +18,7 @@ import { shouldExpandHere } from "../engine/guards";
 import { findTrigger } from "../engine/match";
 import { matchPatterns, matchPatternsInOrder, type CompiledRule, type PatternMatch } from "../engine/patterns";
 import type { Dict, EditPlan, ExpandContext, ExpandInput, FieldStops } from "../engine/types";
-import { DEFAULT_DELIMITERS, isSeparator } from "../shared/delimiters";
+import { isSeparator, wordDelimiters } from "../shared/delimiters";
 import { isInFencedCode, isInInlineCode, isInMath, isInYamlFrontmatter } from "../shared/markdown";
 
 /** The part of moment Snipsy uses. */
@@ -298,7 +298,7 @@ export async function tryExpandAtSeparator(
     const patterns = deps.patterns ?? [];
     return expandAndApply(
         editor,
-        () => expand(input, dict, ctx, DEFAULT_DELIMITERS, patterns, deps.instant === true && !isNewlineSeparator),
+        () => expand(input, dict, ctx, wordDelimiters(), patterns, deps.instant === true && !isNewlineSeparator),
         targetLine,
         lineText,
         // B-246: the kept separator is the whole inserted `"\n" + marker`, the engine still sees a plain `"\n"`.
@@ -614,7 +614,7 @@ export async function tryExpandInstant(
     const textBefore = lineText.slice(0, cursor.ch);
     // A typed separator is `tryExpandAtSeparator`'s: it tries literal triggers, then every rule in list order
     // (instant ones through the separator), so the order stays one order.
-    if (DEFAULT_DELIMITERS.includes(textBefore.charAt(textBefore.length - 1))) return undefined;
+    if (wordDelimiters().includes(textBefore.charAt(textBefore.length - 1))) return undefined;
     // This runs after EVERY typed character: look at the tail first and build the context (it scans the note for
     // frontmatter, fences and math) only for a match.
     // The match is handed on, so the rule's regex runs once per hit.

@@ -42,6 +42,13 @@ describe("core/text-snippets-migration (B-254)", () => {
         expect(result.notes[0]).toContain("2 triggers have spaces or separators");
     });
 
+    it("takes over changed word delimiters and says so (B-258)", () => {
+        const result = plan({ snippets_file: "a : b", wordDelimiters: ".-" });
+        expect(result.settings.expansion?.separators).toBe(".-");
+        expect(result.notes).toEqual([expect.stringContaining("(. -)")]);
+        expect(plan({ snippets_file: "a : b" }).notes).toEqual([]);
+    });
+
     it("keeps symbol and emoji triggers, a lone # is reported", () => {
         const result = plan({ snippets_file: "@me : Dmitriy\n50% : half\n\u2764\uFE0F : love\n# : x" });
         expect(result.settings.snippets).toEqual({

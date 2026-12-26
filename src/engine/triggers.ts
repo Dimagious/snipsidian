@@ -11,6 +11,7 @@
  * lifted out of `isBadTrigger`'s function body in the same change
  * (B-072) since the function runs on the per-keystroke hot path.
  */
+import { isSeparator } from "../shared/delimiters";
 
 /**
  * Normalise a trigger key for storage in Snipsy's settings.
@@ -166,25 +167,35 @@ export function isBadTrigger(key: string): boolean {
     return FORBIDDEN_CHARS_RE.test(key) || SINGLE_STRUCTURAL_TRIGGER_RE.test(key);
 }
 
-/** A space or any other separator: typing one ends the word, so a trigger that holds one is never typed. */
-const HAS_SEPARATOR_RE = /[\s.,!?;:()[\]{}"']/;
+/** The space and the default separators: not in the charset of a one-word trigger. */
+const NOT_IN_WORD_RE = /[\s.,!?;:()[\]{}"']/;
 
 /**
- * B-257: a trigger with a space or a separator in it (`best regards`, `e.g.`,
- * `a:b`). Typing cannot fire it, because its first separator already ends the
- * word; it expands when exactly this text is selected and Tab or the command
- * "Expand trigger at cursor" is pressed, as in the Text Snippets plugin.
- * Colons at the ends do not count: `:smile:` is the Espanso spelling of
- * `smile` ({@link normalizeTrigger}).
+ * B-257: a trigger with a space or punctuation in it (`best regards`, `e.g.`,
+ * `a:b`). Colons at the ends do not count: `:smile:` is the Espanso spelling
+ * of `smile` ({@link normalizeTrigger}). What a trigger looks like, not how it
+ * fires: that depends on the separators in effect, {@link isSelectionTrigger}.
  */
-export function isSelectionTrigger(key: string): boolean {
-    return HAS_SEPARATOR_RE.test(key) && normalizeTrigger(key) === key && !isBadTrigger(key);
+export function isCompoundTrigger(key: string): boolean {
+    return NOT_IN_WORD_RE.test(key) && normalizeTrigger(key) === key && !isBadTrigger(key);
 }
 
-/** {@link matchesTriggerCharset} for a {@link isSelectionTrigger} trigger: each word between the separators has to pass. */
-export function matchesSelectionCharset(trigger: string, allowUnicode = false): boolean {
+/**
+ * B-257: a trigger that holds one of the separators in effect. Typing cannot
+ * fire it, because its first separator already ends the word; it expands when
+ * exactly this text is selected and Tab or the command "Expand trigger at
+ * cursor" is pressed, as in the Text Snippets plugin. With the "Word
+ * separators" setting (B-258) `e.g.` can become a typed trigger and `->` one
+ * that needs a selection.
+ */
+export function isSelectionTrigger(key: string): boolean {
+    return Array.from(key).some(isSeparator) && normalizeTrigger(key) === key && !isBadTrigger(key);
+}
+
+/** {@link matchesTriggerCharset} for an {@link isCompoundTrigger} trigger: each of its words has to pass. */
+export function matchesCompoundCharset(trigger: string, allowUnicode = false): boolean {
     return trigger
-        .split(HAS_SEPARATOR_RE)
+        .split(NOT_IN_WORD_RE)
         .filter((word) => word.length > 0)
         .every((word) => matchesTriggerCharset(word, allowUnicode));
 }

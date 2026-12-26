@@ -1020,6 +1020,7 @@ replacement: |
         <p class="prose">A trigger expands when a separator lands right after it. These count as separators:</p>
         <div class="keys"><kbd>Space</kbd><kbd>Tab</kbd><kbd>Enter</kbd><code>.</code><code>,</code><code>!</code><code>?</code><code>;</code><code>:</code><code>(</code><code>)</code><code>[</code><code>]</code><code>{</code><code>}</code><code>"</code><code>'</code></div>
         <p class="prose" style="margin-top:16px">The separator stays where you typed it. Type <code>brb</code> and a comma, and you get <code>be right back,</code>. A snippet that spans lines puts the caret on the line it names, so <code>note</code> leaves you inside the callout, ready to write.</p>
+        <p class="prose">Change the set under <span class="path">Settings<i>›</i>Snipsy<i>›</i>Expansion</span>: add <code>。</code> to expand before Chinese punctuation, or remove <code>.</code> to type <code>e.g.</code> as a trigger.</p>
         <div class="pair side">
           <div class="chips" style="flex-direction:column;align-items:flex-start;margin:0">
             <span class="chip"><code class="tr">brb,</code><span class="ar">→</span><span class="rs">be right back<i class="cur"></i>,</span></span>
@@ -1205,7 +1206,7 @@ mtg : Meeting with $tb$ at $tb$
         <p class="prose"><code>$end$</code> becomes the caret <code>$|</code>, <code>$nl$</code> a line break, <code>$pst$</code> becomes <code>$clipboard</code>, and <code>$tb$</code> stops become <a href="#placeholders">fields</a> you walk with Tab. Custom marker symbols are read from that plugin's settings. Triggers in any script come across (<code>прив</code>, <code>δ</code>, <code>café</code>, <code>日付</code>), and so do symbols and emoji (<code>@me</code>, <code>#t</code>, <code>50%</code>, <code>😀</code>). A trigger with spaces, like <code>best regards</code>, comes across too: select it and run <b>Expand trigger at cursor</b> or press Tab. Triggers with a slash, <code>$</code> or an invisible character are skipped, and the preview says why.</p>
         <div class="callout note">
           <div class="callout-title"><svg><use href="#i-info"/></svg>Two differences</div>
-          <p>Snipsy expands as you type, after a space, Tab, Enter or punctuation, instead of waiting for a key. If you prefer a key, bind <b>Expand trigger at cursor</b> to the one you used. Custom word delimiters cannot be carried over: Snipsy has a fixed set, and the import tells you when yours differed.</p>
+          <p>Snipsy expands as you type, after a space, Tab, Enter or punctuation, instead of waiting for a key. If you prefer a key, bind <b>Expand trigger at cursor</b> to the one you used. If you changed its word delimiters, the preview offers to use them for all your snippets.</p>
         </div>
       </section>
 

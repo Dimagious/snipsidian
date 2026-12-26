@@ -2,6 +2,10 @@ import { Platform } from "obsidian";
 import type { SettingDefinitionControl, SettingDefinitionGroup } from "obsidian";
 import type SnipSidianPlugin from "../../main";
 import type { SnipsyActionDef } from "../utils/setting-definitions";
+import { DEFAULT_SEPARATORS } from "../../shared/delimiters";
+import { effectiveSeparators } from "../../store/expansion-mode";
+import { getDict } from "../../store/snippets";
+import { describeSeparators, triggersCutBy } from "../../core/word-separators";
 
 /** B-137: default prefix char when the mode is on but the user
  *  hasn't picked one yet. Kept in sync with `plugin.ts`'s `getPrefix`
@@ -57,6 +61,9 @@ export function buildGeneralDefinitions(
 ): SettingDefinitionGroup[] {
     const requirePrefix = () => plugin.settings.expansion?.requirePrefix ?? false;
 
+    // B-258: only what a changed setting costs; the defaults cut no trigger that typing ever reached.
+    const cut = triggersCutBy(Object.keys(getDict(plugin.settings)), effectiveSeparators(plugin.settings), DEFAULT_SEPARATORS);
+
     const expansionItems = [
         {
             // B-255: off = manual mode (Tab or the command expand; typing never does).
@@ -87,6 +94,13 @@ export function buildGeneralDefinitions(
                 options: { ":": ":", ";": ";" },
                 disabled: () => !requirePrefix(),
             },
+        } satisfies SettingDefinitionControl,
+        {
+            // B-258. An empty field is a choice too: whitespace only.
+            name: "Word separators",
+            desc: `A space, Tab, Enter and these characters end a word, so typing one after a trigger expands it. Letters and digits are ignored. Default: ${describeSeparators(DEFAULT_SEPARATORS)}${cut === "" ? "" : `. ${cut}`}`,
+            aliases: ["delimiter", "punctuation", "trigger"],
+            control: { type: "text", key: "expansion.separators", defaultValue: DEFAULT_SEPARATORS },
         } satisfies SettingDefinitionControl,
         {
             // B-176: independent of the prefix toggle (never dimmed by it).

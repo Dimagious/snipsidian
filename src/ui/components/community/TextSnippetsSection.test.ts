@@ -391,21 +391,62 @@ describe("TextSnippetsSection: Unicode triggers", () => {
         );
     });
 
-    it("shows the word-separator note in the preview and the Notice", async () => {
-        files.set(SOURCE, JSON.stringify({ snippets_file: "прив : Привет!", wordDelimiters: " ." }));
+    // B-258: the separators are shared by every snippet, so taking theirs is a choice.
+    const separatorRow = (): HTMLElement | undefined =>
+        Array.from(document.body.querySelectorAll<HTMLElement>(".modal-content .setting-item")).find(
+            (el) => el.querySelector(".setting-item-name")?.textContent === "Use its word separators",
+        );
+    const takeSeparators = (): void => {
+        const input = separatorRow()?.querySelector("input");
+        if (!input) throw new Error("no switch");
+        input.checked = true;
+        input.dispatchEvent(new Event("change"));
+    };
+
+    it("offers changed word separators, off, and names the triggers they cut", async () => {
+        plugin.settings.snippets = { "->": "\u2192" };
+        files.set(SOURCE, JSON.stringify({ snippets_file: "a-b : x", wordDelimiters: ".-" }));
         await clickAndSettle(mount());
-        const info = document.body.querySelector(".modal-content .snipsy-espanso-skip-status");
-        expect(info?.textContent).toContain("own word separators");
+        const text = separatorRow()?.querySelector(".setting-item-description")?.textContent;
+        expect(text).toContain("Text Snippets ended a word at . -.");
+        expect(text).toContain("2 triggers hold one of the added characters");
+        expect(text).toContain("->, a-b");
         await apply();
-        expect(noticeCalls.some((m) => m.startsWith("Imported 1") && m.includes("own word separators"))).toBe(true);
+        expect(plugin.settings.expansion?.separators).toBeUndefined();
     });
 
-    it("shows no note for the default delimiters", async () => {
+    it("turned on, they are saved with the snippets and are not offered again", async () => {
+        plugin.settings.expansion = { onTab: true };
+        files.set(SOURCE, JSON.stringify({ snippets_file: "\u043f\u0440\u0438\u0432 : x", wordDelimiters: ".-" }));
+        const btn = mount();
+        await clickAndSettle(btn);
+        takeSeparators();
+        await apply();
+        expect(plugin.settings.expansion).toEqual({ onTab: true, separators: ".-" });
+
+        document.body.querySelectorAll(".modal, .modal-content").forEach((el) => el.remove());
+        noticeCalls.length = 0;
+        await clickAndSettle(btn);
+        expect(separatorRow()).toBeUndefined();
+    });
+
+    it("a failed save puts the separators back along with the snippets", async () => {
+        files.set(SOURCE, JSON.stringify({ snippets_file: "brb : x", wordDelimiters: "." }));
+        await clickAndSettle(mount());
+        takeSeparators();
+        plugin.saveSettings = () => Promise.reject(new Error("disk full"));
+        await apply();
+        expect(plugin.settings.expansion?.separators).toBeUndefined();
+        expect(plugin.settings.snippets["text-snippets/brb"]).toBeUndefined();
+    });
+
+    it("offers nothing for the default delimiters", async () => {
         files.set(
             SOURCE,
-            JSON.stringify({ snippets_file: "прив : Привет!", wordDelimiters: "$()[]{}<>,.!?;:'\"\\/" }),
+            JSON.stringify({ snippets_file: "\u043f\u0440\u0438\u0432 : x", wordDelimiters: "$()[]{}<>,.!?;:'\"\\/" }),
         );
         await clickAndSettle(mount());
+        expect(separatorRow()).toBeUndefined();
         expect(document.body.querySelector(".modal-content .snipsy-espanso-skip-status")).toBeNull();
     });
 });

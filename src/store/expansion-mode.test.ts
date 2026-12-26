@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { effectivePrefix, expandsOnTab, expandsOnType } from "./expansion-mode";
+import { DEFAULT_SEPARATORS } from "../shared/delimiters";
+import { effectivePrefix, effectiveSeparators, expandsOnTab, expandsOnType } from "./expansion-mode";
 
 describe("store/expansion-mode (B-255)", () => {
     it("defaults keep existing installs unchanged: typing on, Tab off", () => {
@@ -47,5 +48,25 @@ describe("effectivePrefix", () => {
     it("falls back to a colon for unset or corrupt data", () => {
         expect(effectivePrefix({ expansion: { requirePrefix: true } })).toBe(":");
         expect(effectivePrefix({ expansion: { requirePrefix: true, prefixChar: "x" } })).toBe(":");
+    });
+});
+
+describe("effectiveSeparators (B-258)", () => {
+    it("is the default until something is saved, an empty string is a choice", () => {
+        expect(effectiveSeparators({})).toBe(DEFAULT_SEPARATORS);
+        expect(effectiveSeparators({ expansion: { onTab: true } })).toBe(DEFAULT_SEPARATORS);
+        expect(effectiveSeparators({ expansion: { separators: "" } })).toBe("");
+        expect(effectiveSeparators({ expansion: { separators: 5 as unknown as string } })).toBe(DEFAULT_SEPARATORS);
+    });
+
+    it("cleans what was typed", () => {
+        expect(effectiveSeparators({ expansion: { separators: ". , a -" } })).toBe(".,-");
+    });
+
+    it("keeps the prefix character a separator in prefix mode only", () => {
+        const off = { separators: ".", prefixChar: ";" };
+        expect(effectiveSeparators({ expansion: off })).toBe(".");
+        expect(effectiveSeparators({ expansion: { ...off, requirePrefix: true } })).toBe(".;");
+        expect(effectiveSeparators({ expansion: { separators: ".;", prefixChar: ";", requirePrefix: true } })).toBe(".;");
     });
 });

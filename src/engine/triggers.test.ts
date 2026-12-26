@@ -1,10 +1,12 @@
+import { DEFAULT_SEPARATORS, readSeparatorsFrom } from "../shared/delimiters";
 import { describe, it, expect } from "vitest";
 import {
     BLOCK_MARKER_TRIGGER_RE,
     findInvisibleTriggerChar,
     isBadTrigger,
+    isCompoundTrigger,
     isSelectionTrigger,
-    matchesSelectionCharset,
+    matchesCompoundCharset,
     matchesTriggerCharset,
     normalizeTrigger,
     TRIGGER_CHARSET_RE,
@@ -97,12 +99,22 @@ describe("triggers.isSelectionTrigger (B-257)", () => {
             expect(isSelectionTrigger(no), no).toBe(false);
         }
     });
+    it("follows the separators in effect, the shape of a trigger does not (B-258)", () => {
+        readSeparatorsFrom(() => ">,");
+        try {
+            expect([isSelectionTrigger("e.g."), isCompoundTrigger("e.g.")]).toEqual([false, true]);
+            expect([isSelectionTrigger("->"), isCompoundTrigger("->")]).toEqual([true, false]);
+            expect(isSelectionTrigger("best regards")).toBe(true);
+        } finally {
+            readSeparatorsFrom(() => DEFAULT_SEPARATORS);
+        }
+    });
     it("the charset is checked word by word", () => {
-        expect(matchesSelectionCharset("best regards")).toBe(true);
-        expect(matchesSelectionCharset("с уважением")).toBe(false);
-        expect(matchesSelectionCharset("с уважением 👍", true)).toBe(true);
-        expect(matchesSelectionCharset("a\u200Bb c", true)).toBe(false);
-        expect(matchesSelectionCharset("a `b", true)).toBe(false);
+        expect(matchesCompoundCharset("best regards")).toBe(true);
+        expect(matchesCompoundCharset("с уважением")).toBe(false);
+        expect(matchesCompoundCharset("с уважением 👍", true)).toBe(true);
+        expect(matchesCompoundCharset("a\u200Bb c", true)).toBe(false);
+        expect(matchesCompoundCharset("a `b", true)).toBe(false);
     });
 });
 

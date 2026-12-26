@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { afterEach, describe, it, expect, beforeEach, vi } from "vitest";
 
 // Capture `new Notice(msg)` so B-199 tests can assert the stale-target notice.
 const noticeCalls = vi.hoisted(() => [] as string[]);
@@ -15,6 +15,7 @@ vi.mock("obsidian", async () => {
 import { makeExpandInput, makeContext, applyEditPlan, tryExpandAtSeparator, tryExpandAtCursor, tryExpandInstant, canExpandAtCursor, insertSnippetAtCursor, wrapSelectionWithSnippet, PATTERN_USER_EVENT, type PairedCloser } from "./obsidian-editor";
 import { compilePatternRules } from "../engine/patterns";
 import type { Dict, PatternRule } from "../engine/types";
+import { DEFAULT_SEPARATORS, readSeparatorsFrom } from "../shared/delimiters";
 import { MockEditor, asEditor } from "../test/factories/editor";
 
 describe("adapters/obsidian-editor: makeExpandInput", () => {
@@ -2259,5 +2260,59 @@ describe("adapters/obsidian-editor: Enter in a list item (B-246)", () => {
         ed.setCursor({ line: 1, ch: 2 });
         await tryExpandAtSeparator(asEditor(ed), dict, deps);
         expect(ed.value()).toBe("- sig\n- ");
+    });
+});
+
+describe("adapters/obsidian-editor: custom word separators (B-258)", () => {
+    let chars = DEFAULT_SEPARATORS;
+    beforeEach(() => readSeparatorsFrom(() => chars));
+    afterEach(() => readSeparatorsFrom(() => DEFAULT_SEPARATORS));
+    const deps = { now: new Date(2026, 0, 1) };
+    const dict: Dict = { brb: "be right back", "e.g.": "for example", "->": "\u2192" };
+
+    async function typed(text: string): Promise<string> {
+        const ed = new MockEditor(text);
+        ed.setCursor({ line: 0, ch: text.length });
+        await tryExpandAtSeparator(asEditor(ed), dict, deps);
+        return ed.getLine(0);
+    }
+
+    it("a character that was added fires a trigger and bounds the next one", async () => {
+        chars = ".-\u3002";
+        expect(await typed("brb-")).toBe("be right back-");
+        expect(await typed("x-brb\u3002")).toBe("x-be right back\u3002");
+    });
+
+    it("a character that was removed no longer does, and may sit inside a typed trigger", async () => {
+        chars = ",";
+        expect(await typed("brb.")).toBe("brb.");
+        expect(await typed("e.g. ")).toBe("for example ");
+    });
+
+    it("a trigger that holds an added character needs a selection", async () => {
+        chars = ">";
+        expect(await typed("-> ")).toBe("-> ");
+        const ed = new MockEditor("a -> b");
+        ed.setCursor({ line: 0, ch: 4 });
+        ed.selection = "->";
+        await tryExpandAtCursor(asEditor(ed), dict, deps);
+        expect(ed.getLine(0)).toBe("a \u2192 b");
+    });
+
+    it("an After a separator rule fires on an added character", async () => {
+        chars = "-";
+        const ed = new MockEditor("1/2-");
+        ed.setCursor({ line: 0, ch: 4 });
+        const patterns = rules({ source: String.raw`/1\/2$/`, replacement: "\u00BD", mode: "separator" });
+        await tryExpandAtSeparator(asEditor(withView(ed).editor), {}, { ...deps, patterns });
+        expect(ed.getLine(0)).toBe("\u00BD-");
+    });
+
+    it("the command reads the word up to the same characters", async () => {
+        chars = "-";
+        const ed = new MockEditor("x-brb-y");
+        ed.setCursor({ line: 0, ch: 5 });
+        await tryExpandAtCursor(asEditor(ed), dict, deps);
+        expect(ed.getLine(0)).toBe("x-be right back-y");
     });
 });
