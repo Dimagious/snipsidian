@@ -850,7 +850,7 @@ describe("SnippetsTab — per-group enable/disable (B-138)", () => {
 
     it("[B-168] the code button switches the group on and off, saves, and shows the state", async () => {
         mountWithCode(undefined);
-        expect(codeButton("Work")?.getAttribute("aria-label")).toBe("Snippets of Work in code and math");
+        expect(codeButton("Work")?.getAttribute("aria-label")).toBe("Expand Work snippets in code and math");
         expect(codeButton("Work")?.getAttribute("aria-pressed")).toBe("false");
         expect(groupHeaderFor("Work").querySelector(".group-code-flair")).toBeNull();
 

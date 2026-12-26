@@ -571,7 +571,7 @@ export class SnippetsTab {
                 cls: `snippet-icon-action snipsy-group-code-toggle${inCode ? " is-active" : ""}`,
                 attr: {
                     type: "button",
-                    "aria-label": `Snippets of ${title} in code and math`,
+                    "aria-label": `Expand ${title} snippets in code and math`,
                     "aria-pressed": inCode ? "true" : "false",
                 },
             });
