@@ -493,7 +493,7 @@ written `{{tab:N}}` (`a$tb$b$tb$c` becomes `a{{tab:1}}b{{tab:2}}c`), so every st
 single tab stop and `$end$` the caret starts at the stop, as it did there, and Tab goes on to `$end$`.
 A literal `$1`..`$9` in a snippet that also has tab stops is escaped (`\$5`) and reported, so it
 stays text. If you imported before Snipsy had `{{tab:N}}`, stops in code or next to text were dropped then:
-run the import again to get them, the preview shows what changes.
+run the import again and choose **Overwrite** for the snippets it lists as conflicts.
 Triggers in any language are kept (`прив`, `δ`, `café`, `日付`), normalised so an accent typed in the
 editor matches whichever way the keyboard composes it. Triggers with spaces, `/`, `$`, emoji, other
 symbols (besides `< > = + ~ * ^ | &`) or other characters Snipsy does not allow are skipped and named. That includes triggers with
