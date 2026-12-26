@@ -96,8 +96,11 @@ export function forgetDeletedGroup(settings: GroupSettings, group: string): void
  * `newSlug` `""` (Ungrouped): a rule without a group is always on, so moving the rules there would turn an off
  * group's rules on. They stay under the old slug, with their off state, exactly as when the group is deleted. The
  * Rename dialog cannot reach this today (it refuses an empty name); it is guarded for a future caller.
+ *
+ * `merged`: a group named `newSlug` already existed (the rename joins the two). The in-code switch is then the
+ * target's: the renamed group's own switch is dropped instead of spreading to snippets that never opted in (B-168).
  */
-export function renameGroupInSettings(settings: GroupSettings, group: string, newSlug: string): void {
+export function renameGroupInSettings(settings: GroupSettings, group: string, newSlug: string, merged = false): void {
     if (newSlug === "") {
         forgetDeletedGroup(settings, group);
         return;
@@ -107,7 +110,8 @@ export function renameGroupInSettings(settings: GroupSettings, group: string, ne
         settings.disabledGroups = rest.includes(newSlug) ? rest : rest.concat(newSlug);
     }
     if (isCodeGroup(settings, group)) {
-        settings.codeGroups = withCodeGroup({ codeGroups: withCodeGroup(settings, group, false) }, newSlug, true);
+        const rest = withCodeGroup(settings, group, false);
+        settings.codeGroups = merged ? rest : withCodeGroup({ codeGroups: rest }, newSlug, true);
     }
     if (!hasPatternRulesIn(settings, group) || settings.patterns === undefined) return;
     settings.patterns = settings.patterns.map((rule) => {

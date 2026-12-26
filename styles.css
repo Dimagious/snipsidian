@@ -484,7 +484,8 @@
 /* B-138 fold-in: a muted group shows an "Off" flair so the state
    reads without hovering (AUDIT: "only dims the title... no visible
    off state when not hovering"). */
-.snipsidian-settings .group-off-flair {
+.snipsidian-settings .group-off-flair,
+.snipsidian-settings .group-code-flair {
   display: inline-flex;
   align-items: center;
   font-size: 11px;

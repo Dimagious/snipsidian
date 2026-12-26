@@ -106,6 +106,16 @@ describe("markdown: inline code", () => {
         const ch2 = line2.indexOf("still");
         expect(isInInlineCode(line2, ch2)).toBe(false);
     });
+
+    it("knows double-backtick inline code, where a single backtick is text", () => {
+        const line = "see ``x`y`` end";
+        expect(isInInlineCode(line, line.indexOf("x"))).toBe(true);
+        expect(isInInlineCode(line, line.indexOf("x") + 1)).toBe(true);
+        expect(isInInlineCode(line, line.indexOf("y"))).toBe(true); // after the single backtick: still inside
+        expect(isInInlineCode(line, line.indexOf("end"))).toBe(false);
+        expect(isInInlineCode("``x", 3)).toBe(true); // still typing
+        expect(isInInlineCode("`a``b`", 4)).toBe(true); // a double run inside single code is text
+    });
 });
 
 describe("markdown: math (B-167)", () => {

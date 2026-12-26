@@ -50,11 +50,16 @@ export function getCodeDict(settings: SnipSidianSettings): Record<string, string
 }
 
 function buildDict(settings: SnipSidianSettings, takes: (group: string) => boolean): Record<string, string> {
-    const out: Record<string, string> = {};
-    const entries = Object.entries(settings.snippets || {}).filter(([fullKey]) => takes(splitKey(fullKey).group));
-    for (const [fullKey, val] of entries.sort(([a], [b]) => a.localeCompare(b))) {
-        const { name } = splitKey(fullKey);
-        if (out[name] === undefined) {
+    // S-008: a trigger named `toString` or `__proto__` is a plain entry, not an inherited member: a null-prototype
+    // object and an own-key check, never `out[name] === undefined`.
+    const out: Record<string, string> = Object.create(null) as Record<string, string>;
+    const entries: { name: string; val: string; fullKey: string }[] = [];
+    for (const [fullKey, val] of Object.entries(settings.snippets || {})) {
+        const { group, name } = splitKey(fullKey);
+        if (takes(group)) entries.push({ name, val, fullKey });
+    }
+    for (const { name, val } of entries.sort((a, b) => a.fullKey.localeCompare(b.fullKey))) {
+        if (!Object.prototype.hasOwnProperty.call(out, name)) {
             out[name] = val;
         }
     }

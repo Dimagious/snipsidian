@@ -2,7 +2,7 @@ import { App, Notice, ToggleComponent, setIcon } from "obsidian";
 import type SnipSidianPlugin from "../../main";
 import { isCodeGroup, withCodeGroup } from "../../store/code-groups";
 import { splitKey, slugifyGroup } from "../../store/keys";
-import { forgetDeletedGroup, GroupManager, renameGroupInSettings } from "../utils/group-utils";
+import { forgetDeletedGroup, GroupManager, hasPatternRulesIn, renameGroupInSettings } from "../utils/group-utils";
 import { UIStateManager } from "../utils/ui-state";
 import { renderPlaceholderHint } from "../utils/placeholder-hint";
 import { AddSnippetModal, ConfirmModal, FixTriggersModal, GroupPickerModal, TextPromptModal, type SnippetOpResult } from "./Modals";
@@ -513,7 +513,7 @@ export class SnippetsTab {
         // button that switches it is hover-revealed, the state is not.
         const inCode = group !== "" && isCodeGroup(this.plugin.settings, group);
         if (inCode) {
-            header.createSpan({ text: "In code", cls: "group-off-flair group-code-flair" });
+            header.createSpan({ text: "In code", cls: "group-code-flair" });
         }
 
         // F5a: the mute toggle is its own wrapper, NOT inside
@@ -863,8 +863,9 @@ export class SnippetsTab {
         settings.codeGroups = next;
         try {
             await this.plugin.saveSettings();
-        } catch {
+        } catch (err) {
             if (settings.codeGroups === next) settings.codeGroups = previous;
+            console.error(`[snipsy] failed to change the in-code switch of group "${group}"`, err);
             new Notice("Failed to save changes");
         } finally {
             this.renderList();
@@ -949,6 +950,10 @@ export class SnippetsTab {
         const newSlug = slugifyGroup(newTitle);
         if (newSlug === group) return;
 
+        // B-168: a rename into a group that already exists merges the two; the target keeps its in-code setting.
+        const merged =
+            Object.keys(this.plugin.settings.snippets).some((k) => splitKey(k).group === newSlug) ||
+            hasPatternRulesIn(this.plugin.settings, newSlug);
         const { moved, skipped } = this.groupManager.bulkMoveKeys(
             this.plugin.settings.snippets,
             newSlug,
@@ -966,7 +971,7 @@ export class SnippetsTab {
         // mis-disable some unrelated future group of the same name).
         // Same hygiene pattern as the delete-group cleanup above. B-265: the
         // pattern rules filed under the group are renamed with it.
-        renameGroupInSettings(this.plugin.settings, group, newSlug);
+        renameGroupInSettings(this.plugin.settings, group, newSlug, merged);
 
         try {
             await this.plugin.saveSettings();

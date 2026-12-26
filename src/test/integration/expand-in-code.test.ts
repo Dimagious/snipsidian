@@ -111,6 +111,11 @@ describe("a group that opted in expands in code and math (B-168)", () => {
         expect(await text("```js\nf(`HOME |")).toBe("```js\nf(`HOME ");
     });
 
+    it("every backtick or $ on the line ends a word, not only the opening one", async () => {
+        expect(await text("``x`al |``")).toBe("``x`\\alpha ``");
+        expect(await text("$$\nx$al |\n$$")).toBe("$$\nx$\\alpha \n$$");
+    });
+
     it("fields open a session in code, as in prose", async () => {
         const r = await run("$x frac |$");
         expect(r.text).toBe("$x \\frac{}{} $");

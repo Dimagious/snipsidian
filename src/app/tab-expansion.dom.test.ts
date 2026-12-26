@@ -153,6 +153,15 @@ describe("Tab through a real EditorView (B-255)", () => {
         expect(pressTab(mount("`lnk`", 4, 4, { codeDict }))).toBe(false);
     });
 
+    it("[B-168] Tab in prose never builds the code dictionary", () => {
+        const codeDict = vi.fn(() => ({ brb: "BRB" }));
+        expect(pressTab(mount("say brb", 7, 7, { codeDict }))).toBe(true);
+        expect(pressTab(mount("say nothing", 11, 11, { codeDict }))).toBe(false);
+        expect(codeDict).not.toHaveBeenCalled();
+        pressTab(mount("`brb`", 4, 4, { codeDict }));
+        expect(codeDict).toHaveBeenCalled();
+    });
+
     it("[B-168] takes a selected trigger in inline code, whichever way it was selected", async () => {
         for (const [anchor, head] of [[1, 4], [4, 1]] as const) {
             const view = mount("`brb`", anchor, head, { codeDict: () => ({ brb: "BRB" }) });

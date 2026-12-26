@@ -44,14 +44,22 @@ export function isInFencedCode(
 
 export function isInInlineCode(line: string, cursorCh: number): boolean {
     const before = line.slice(0, cursorCh);
-    let i = 0, ticks = 0;
+    let i = 0;
+    // The length of the backtick run that opened the span still open (0 = none). A span closes on a run of the SAME
+    // length, so a single backtick inside a double-backtick span is text (``a`b``).
+    let open = 0;
     while (i < before.length) {
         if (before[i] === "\\") { i += 2; continue; }
-        if (before.startsWith("```", i)) { i += 3; continue; } // ignore triple backticks
-        if (before[i] === "`") { ticks++; i++; continue; }
-        i++;
+        if (before[i] !== "`") { i++; continue; }
+        let end = i;
+        while (before[end] === "`") end++;
+        const run = end - i;
+        i = end;
+        if (run >= 3) continue; // fence markers and longer runs: not inline code here
+        if (open === 0) open = run;
+        else if (run === open) open = 0;
     }
-    return ticks % 2 === 1;
+    return open !== 0;
 }
 
 // ---------------------------------------------------------------------------

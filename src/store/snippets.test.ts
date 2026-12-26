@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
     getDict,
+    getCodeDict,
     mergeDefaults,
     getAllSnippetsFlat,
     hasTriggerCollision,
@@ -16,6 +17,17 @@ describe("store/snippets", () => {
         // data.json written before `snippets` existed: the type forbids it, the loader can still hand it over
         const withoutSnippets = { snippets: undefined } as unknown as SnipSidianSettings;
         expect(getDict(withoutSnippets)).toEqual({});
+    });
+
+    it("getDict and getCodeDict keep triggers named like Object.prototype members (S-008)", () => {
+        const snippets = { "g/toString": "a", "g/constructor": "b", "g/__proto__": "c", "g/ok": "d" };
+        for (const dict of [getDict({ snippets }), getCodeDict({ snippets, codeGroups: ["g"] })]) {
+            expect(dict).toBeDefined();
+            for (const [name, value] of [["toString", "a"], ["constructor", "b"], ["__proto__", "c"], ["ok", "d"]]) {
+                expect(Object.prototype.hasOwnProperty.call(dict, name ?? ""), name).toBe(true);
+                expect(Object.getOwnPropertyDescriptor(dict, name ?? "")?.value, name).toBe(value);
+            }
+        }
     });
 
     it("getDict keeps first trigger when the same trigger exists in multiple groups", () => {

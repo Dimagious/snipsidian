@@ -163,6 +163,21 @@ describe("group helpers with pattern rules (B-265)", () => {
             expect(settings.disabledGroups).toEqual(["b"]);
         });
 
+        it("the in-code switch follows the group, or yields to the group it merges into (B-168)", () => {
+            const moved: GroupSettings = { codeGroups: ["a", "x"] };
+            renameGroupInSettings(moved, "a", "b");
+            expect(moved.codeGroups).toEqual(["x", "b"]);
+            const intoOff: GroupSettings = { codeGroups: ["a"] };
+            renameGroupInSettings(intoOff, "a", "b", true);
+            expect(intoOff.codeGroups).toEqual([]);
+            const intoOn: GroupSettings = { codeGroups: ["b"] };
+            renameGroupInSettings(intoOn, "a", "b", true);
+            expect(intoOn.codeGroups).toEqual(["b"]);
+            const bothOn: GroupSettings = { codeGroups: ["a", "b"] };
+            renameGroupInSettings(bothOn, "a", "b", true);
+            expect(bothOn.codeGroups).toEqual(["b"]);
+        });
+
         it("keeps the array when no rule is in the group", () => {
             const patterns = [rule("1", "other")];
             const settings: GroupSettings = { patterns };

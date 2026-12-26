@@ -546,11 +546,12 @@ function planCursorExpansion(
     manual: boolean,
     codeDict?: CodeDict,
 ): CursorExpansion | undefined {
-    const own = codeDict?.();
-    if (own) {
+    if (codeDict) {
         const cursor = editor.getCursor();
         const here = makeContext(editor, undefined, clock.now(), undefined, cursor.line, cursor.ch);
-        if (isCodeContext(here)) {
+        // The dictionary is built only where it is used: Tab in prose never pays for it.
+        const own = isCodeContext(here) ? codeDict() : undefined;
+        if (own) {
             const scope = scopeAt(here, dict, patterns, () => own);
             const found = planOnLine(editor, scope.dict, prefix, scope.patterns, manual, scope.opener);
             return found && { ...found, codeDict: own };

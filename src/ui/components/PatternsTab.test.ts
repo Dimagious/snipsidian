@@ -996,6 +996,26 @@ describe("PatternsTab: writes are serialised", () => {
         expect(mock.settings.codeGroups).toEqual([]);
     });
 
+    it("[B-168] deleting the last rule of a rules-only group drops its in-code switch; snippets or other rules keep it", async () => {
+        const del = async (): Promise<void> => {
+            q(".snipsy-pattern-menu", row(0)).click();
+            menuItem("Delete rule")();
+            button("Delete", document.body).click();
+            await settle();
+        };
+        mount([rule("a", { group: "latex" })], { codeGroups: ["latex", "other"] });
+        await del();
+        expect(mock.settings.codeGroups).toEqual(["other"]);
+
+        mount([rule("a", { group: "latex" }), rule("b", { group: "latex" })], { codeGroups: ["latex"] });
+        await del();
+        expect(mock.settings.codeGroups).toEqual(["latex"]);
+
+        mount([rule("a", { group: "latex" })], { codeGroups: ["latex"], snippets: { "latex/al": "x" } });
+        await del();
+        expect(mock.settings.codeGroups).toEqual(["latex"]);
+    });
+
     it("[B-168] a failed in-code switch is put back and logged", async () => {
         mount([rule("a", { group: "typography" })]);
         mock.saveSettings = () => Promise.reject(new Error("disk full"));

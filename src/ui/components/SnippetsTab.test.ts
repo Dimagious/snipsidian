@@ -872,11 +872,14 @@ describe("SnippetsTab — per-group enable/disable (B-138)", () => {
         expect(codeButton("Ungrouped")).toBeNull();
     });
 
-    it("[B-168] a failed save puts the switch back", async () => {
+    it("[B-168] a failed save puts the switch back and logs it with the group", async () => {
+        const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
         mountWithCode(["other"]);
         plugin.saveSettings = () => Promise.reject(new Error("disk full"));
         codeButton("Work")?.click();
         await flush();
+        expect(logged).toHaveBeenCalledWith(expect.stringContaining('"work"'), expect.any(Error));
+        logged.mockRestore();
         expect(plugin.settings.codeGroups).toEqual(["other"]);
         expect(codeButton("Work")?.getAttribute("aria-pressed")).toBe("false");
     });
@@ -889,6 +892,16 @@ describe("SnippetsTab — per-group enable/disable (B-138)", () => {
         mountWithCode(["other"], { "other/sig": "Best" });
         await deleteGroup("Other");
         expect(plugin.settings.codeGroups).toEqual([]);
+    });
+
+    it("[B-168] renaming into an existing group keeps that group's setting", async () => {
+        const snippets = { "work/sig": "Best", "office/hi": "Hello" };
+        mountWithCode(["work"], snippets);
+        await renameGroup("Work", "Office");
+        expect(plugin.settings.codeGroups).toEqual([]);
+        mountWithCode(["office"], { "lab/sig": "Best", "office/hi": "Hello" });
+        await renameGroup("Lab", "Office");
+        expect(plugin.settings.codeGroups).toEqual(["office"]);
     });
 
     it("[B-168] deleting the snippets keeps the switch while pattern rules are filed under the group", async () => {
