@@ -57,6 +57,27 @@ test.describe("[B-255] manual expansion", () => {
         expect(await obsidian.editor().text()).toBe("[text](url)");
     });
 
+    // B-257: a trigger with spaces or separators has no other way to expand than a selection.
+    test("Tab and the command replace a selected trigger with spaces, typing never does", async ({ win, obsidian }) => {
+        await seedSnippets(obsidian, { "best regards": "Best,", "e.g.": "for example" });
+        await setExpansion(obsidian, { onType: true, onTab: true });
+
+        await obsidian.editor().type("best regards ");
+        expect(await obsidian.editor().text()).toBe("best regards ");
+
+        await obsidian.editor().clear();
+        await obsidian.editor().type("best regards");
+        await win.keyboard.press("Shift+Home");
+        await win.keyboard.press("Tab");
+        await expect.poll(() => obsidian.editor().text()).toBe("Best,");
+
+        await obsidian.editor().clear();
+        await obsidian.editor().type("e.g.");
+        await win.keyboard.press("Shift+Home");
+        await obsidian.runCommand("snipsidian:expand-trigger");
+        await expect.poll(() => obsidian.editor().text()).toBe("for example");
+    });
+
     test("with Expand while typing off, a trigger and a space stay text", async ({ obsidian }) => {
         await obsidian.editor().type("brb ");
         // An expansion is async (it runs after the editor update). Typing more

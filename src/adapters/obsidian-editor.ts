@@ -413,13 +413,13 @@ async function expandAndApply(
  * B-244: expands the trigger that ends right at the caret, without a
  * separator (command "Expand trigger at cursor"). Same engine, same guards
  * (code, math, frontmatter, prefix mode, the dict the caller passes already
- * has disabled groups removed). A selection, the start of a line and a
- * missing trigger all return `undefined`: the command stays silent.
+ * has disabled groups removed). A selection that is exactly a trigger is
+ * replaced (B-257). The start of a line and a missing trigger return
+ * `undefined`: the command stays silent.
  *
- * B-255 `manual`: the Tab key. Like the
- * original plugin, a selection that is exactly a trigger is replaced, and a
- * caret inside a word takes the whole word around it (see
- * {@link cursorExpansionInput}). Every guard above still applies.
+ * B-255 `manual`: the Tab key. Like the original plugin, a caret inside a word
+ * takes the whole word around it (see {@link cursorExpansionInput}). Every
+ * guard above still applies.
  */
 export async function tryExpandAtCursor(
     editor: Editor,
@@ -523,13 +523,14 @@ type CursorInput = { input: ExpandInput; cursor: EditorPosition; lineText: strin
  * there. Shared by the expand path and `canExpandAtCursor`, so they agree.
  *
  * Default mode: the trigger must end exactly at the caret, which must sit at
- * a word end (typing would not expand inside a word either). `manual` adds
- * the two behaviours of the original Text Snippets plugin: a one-line
- * selection that is exactly a trigger is replaced, and a caret strictly
- * inside a word (a word character on both sides) uses the whole word as the
- * candidate. A caret at the START of a word is not "inside": Tab there keeps
- * indenting. The caret is moved to the end of the inserted text afterwards
- * (`moveCaretToEnd`), as the original did.
+ * a word end (typing would not expand inside a word either). In both modes a
+ * one-line selection that is exactly a trigger is replaced, as in the original
+ * Text Snippets plugin (B-257: the only way to a trigger with spaces).
+ * `manual` adds its other behaviour: a caret strictly inside a word (a word
+ * character on both sides) uses the whole word as the candidate. A caret at
+ * the START of a word is not "inside": Tab there keeps indenting. The caret is
+ * moved to the end of the inserted text afterwards (`moveCaretToEnd`), as the
+ * original did.
  */
 function cursorExpansionInput(
     editor: Editor,
@@ -551,7 +552,6 @@ function cursorExpansionInput(
     });
 
     if (selection) {
-        if (!manual) return undefined;
         const from = editor.getCursor("from");
         const to = editor.getCursor("to");
         if (from.line !== to.line || from.line !== cursor.line) return undefined;
@@ -564,8 +564,12 @@ function cursorExpansionInput(
         const startsAt = match?.fromCh;
         const exact = startsAt === from.ch;
         const bareWithPrefix = prefix !== undefined && prefix !== "" && startsAt === from.ch - 1;
-        if (!match || match.toCh !== to.ch || !(exact || bareWithPrefix)) return undefined;
-        return { input, cursor, lineText, selection, moveCaretToEnd: true };
+        if (match && match.toCh === to.ch && (exact || bareWithPrefix)) {
+            return { input, cursor, lineText, selection, moveCaretToEnd: true };
+        }
+        // B-257: or a trigger with spaces or separators, which only a selection can hold whole.
+        const whole: ExpandInput = { ...input, fromCh: from.ch };
+        return findTrigger(whole, dict) ? { input: whole, cursor, lineText, selection, moveCaretToEnd: true } : undefined;
     }
 
     let sepCh = cursor.ch;

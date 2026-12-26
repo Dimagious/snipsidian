@@ -4,6 +4,7 @@ import {
   TEXT_SNIPPETS_GROUP_SLUG,
   TEXT_SNIPPETS_PLUGIN_ID,
   textSnippetsDataToSnippets,
+  withSelectionNotes,
   type TextSnippetsImportResult,
 } from "../../../packages/text-snippets";
 import { PackagePreviewModal } from "../Modals";
@@ -148,6 +149,7 @@ export class TextSnippetsSection {
     // ANOTHER group are left out (listed as skipped), the rest proceeds.
     const plan = planGroupedImport(parsed.snippets, GROUP_SLUG, this.plugin.settings, {
       allowUnicode: true,
+      allowSelectionTriggers: true,
     });
 
     if (!plan.validation.isValid) {
@@ -170,7 +172,12 @@ export class TextSnippetsSection {
     const warningsKept = parsed.warnings.filter((w) =>
       Object.prototype.hasOwnProperty.call(plan.importable, w.trigger),
     );
-    parsed = { ...parsed, skipped: skippedAll, warnings: warningsKept };
+    parsed = {
+      ...parsed,
+      skipped: skippedAll,
+      warnings: warningsKept,
+      notes: withSelectionNotes(parsed.notes, Object.keys(plan.importable)),
+    };
     const parsedCount = Object.keys(plan.importable).length;
     const summary = formatTextSnippetsSummary(parsedCount, parsed);
     if (parsedCount === 0) {

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { makeMockPlugin } from "../../test/factories/plugin";
 import { SnippetsTab } from "./SnippetsTab";
+import { SELECTION_TRIGGER_HINT } from "./Modals";
 import type { App } from "obsidian";
 import type SnipSidianPlugin from "../../main";
 import { getCompiledPatterns } from "../../store/patterns";
@@ -181,6 +182,22 @@ describe("SnippetsTab — single-edit-mode (B-021 regression surface)", () => {
         expect(hint?.querySelector("a")?.getAttribute("href")).toBe(
             "https://github.com/Dimagious/snipsidian#placeholders",
         );
+    });
+
+    it("B-257: the edit form says when a trigger will need a selection", () => {
+        mount({ sig: "Best", "best regards": "BR" });
+        expandGroup("Ungrouped");
+        const hint = () => Array.from(root.querySelectorAll<HTMLElement>(".snippet-row.is-editing .snipsy-hint"))
+            .find((el) => el.textContent === SELECTION_TRIGGER_HINT);
+        const shown = () => hint()?.style.display !== "none";
+        findRowEditButton("sig")!.click();
+        expect(shown()).toBe(false);
+        const input = root.querySelector<HTMLInputElement>("input[aria-label='Snippet trigger']")!;
+        input.value = "sig.";
+        input.dispatchEvent(new Event("input"));
+        expect(shown()).toBe(true);
+        findRowEditButton("best regards")!.click();
+        expect(shown()).toBe(true);
     });
 
     it("discards row A's draft when the user opens Edit on row B (single-edit-mode)", () => {

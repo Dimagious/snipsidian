@@ -6,6 +6,11 @@ import {
   TRIGGER_CHARSET_DESCRIPTION,
   TRIGGER_CHARSET_RE,
   TRIGGER_CHARSET_UNICODE_DESCRIPTION,
+  isSelectionTrigger,
+  isWordlessTrigger,
+  RESERVED_TRIGGER,
+  RESERVED_TRIGGER_MESSAGE,
+  selectionCharsetProblem,
   matchesTriggerCharset,
 } from "../engine/triggers";
 import type { PackageData } from "./package-types";
@@ -403,6 +408,7 @@ export const INSTALL_MAX_TOTAL_BYTES = 2 * 1024 * 1024; // 2 MiB
 /** Options of {@link validatePackageForInstall} (see its doc). */
 export interface InstallValidationOptions {
   allowUnicode?: boolean;
+  allowSelectionTriggers?: boolean;
   maxSnippets?: number;
 }
 
@@ -425,6 +431,11 @@ export interface InstallValidationOptions {
  *  because a look-alike letter or an invisible character in someone else's
  *  pack is a trigger the user cannot tell from another one, and because one
  *  trigger an older Snipsy rejects fails the whole pack there.
+ *
+ *  `options.allowSelectionTriggers` lets a trigger hold spaces and separators
+ *  (`isSelectionTrigger`, B-257); each of its words has to pass the charset.
+ *  Off for packs: their triggers are for typing, and an older Snipsy would
+ *  refuse the whole pack.
  *
  *  `options.maxSnippets` replaces the count cap (default
  *  `INSTALL_MAX_SNIPPETS`). Only the first-run migration of the user's OWN
@@ -486,7 +497,17 @@ export function validatePackageForInstall(
       errors.push(`Trigger "${trigger}" is not allowed: ${BLOCK_MARKER_TRIGGER_MESSAGE}`);
       continue;
     }
-    if (!matchesTriggerCharset(trigger, allowUnicode)) {
+    if (trigger === RESERVED_TRIGGER) {
+      errors.push(`Trigger "${trigger}" is not allowed: ${RESERVED_TRIGGER_MESSAGE}`);
+      continue;
+    }
+    if (options.allowSelectionTriggers === true && (isSelectionTrigger(trigger) || isWordlessTrigger(trigger))) {
+      const problem = selectionCharsetProblem(trigger, allowUnicode);
+      if (problem !== null) {
+        errors.push(`Trigger "${truncate(trigger)}" ${problem}`);
+        continue;
+      }
+    } else if (!matchesTriggerCharset(trigger, allowUnicode)) {
       errors.push(
         `Trigger "${truncate(trigger)}" can only contain ${
           allowUnicode ? TRIGGER_CHARSET_UNICODE_DESCRIPTION : TRIGGER_CHARSET_DESCRIPTION

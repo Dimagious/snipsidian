@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { textSnippetsDataToSnippets } from "./text-snippets";
+import { textSnippetsDataToSnippets, withSelectionNotes } from "./text-snippets";
+import { RESERVED_TRIGGER_MESSAGE, TRIGGER_CHARSET_UNICODE_DESCRIPTION } from "../engine/triggers";
 import { codeRanges, countTabstops } from "../engine/placeholders";
 
 /** Build a data.json text from a raw `snippets_file` plus overrides. */
@@ -356,18 +357,50 @@ describe("textSnippetsDataToSnippets: skips", () => {
         expect(r.skipped[0]?.trigger.length).toBeLessThanOrEqual(41);
     });
 
-    it("skips triggers with spaces, with a reason, without failing the rest", () => {
-        const r = textSnippetsDataToSnippets(data("two words : x\ngood : y"));
-        expect(r.snippets).toEqual({ good: "y" });
-        expect(r.skipped).toHaveLength(1);
-        expect(r.skipped[0]?.trigger).toBe("two words");
-        expect(r.skipped[0]?.reason).toContain("spaces");
+    it("keeps triggers with spaces and separators, with one note on how they expand (B-257)", () => {
+        const r = textSnippetsDataToSnippets(data("two words : x\na.b : 1\nс уважением, Д : 2\ngood : y"));
+        expect(r.snippets).toEqual({ "two words": "x", "a.b": "1", "с уважением, Д": "2", good: "y" });
+        expect(r.skipped).toEqual([]);
+        expect(r.notes).toHaveLength(1);
+        expect(r.notes[0]).toMatch(/^3 triggers have spaces or separators: select the text/);
+        expect(textSnippetsDataToSnippets(data("a b : 1")).notes[0]).toMatch(/^1 trigger has /);
+        expect(textSnippetsDataToSnippets(data("ab : 1")).notes).toEqual([]);
     });
 
-    it("skips separators, '/' and '$' triggers", () => {
-        const r = textSnippetsDataToSnippets(data("a.b : 1\na/b : 2\n$x : 3\nok : 6"));
+    it("skips '/', '\\' and '$' triggers with the reason, without failing the rest", () => {
+        const r = textSnippetsDataToSnippets(data("a/b : 2\n$x : 3\nto \\ do : 4\nok : 6"));
         expect(r.snippets).toEqual({ ok: "6" });
-        expect(r.skipped.map((s) => s.trigger)).toEqual(["a.b", "a/b", "$x"]);
+        expect(r.skipped.map((s) => s.trigger)).toEqual(["a/b", "$x", "to \\ do"]);
+        for (const { reason } of r.skipped) expect(reason).toContain("trigger contains /, \\, $");
+    });
+
+    it("a phrase is still checked for invisible characters, backticks and length", () => {
+        const r = textSnippetsDataToSnippets(data(`a\u200Bb c : 1\na \`b : 2\n${"ab ".repeat(17)}c : 3`));
+        expect(r.snippets).toEqual({});
+        expect(r.skipped.map((s) => s.reason)).toEqual([
+            "trigger contains an invisible character (U+200B)",
+            `trigger has the word "\`b", which can only contain ${TRIGGER_CHARSET_UNICODE_DESCRIPTION}`,
+            "trigger is longer than 50 characters",
+        ]);
+    });
+
+    it("names the reserved trigger and a phrase made of punctuation only", () => {
+        const r = textSnippetsDataToSnippets(data("snipsy patterns : 1\n... : 2\n() : 3\n(c) : 4"));
+        expect(r.snippets).toEqual({ "(c)": "4" });
+        expect(r.skipped).toEqual([
+            { trigger: "snipsy patterns", reason: `trigger ${RESERVED_TRIGGER_MESSAGE}` },
+            { trigger: "...", reason: "trigger has only spaces and punctuation, no letter, number or symbol" },
+            { trigger: "()", reason: "trigger has only spaces and punctuation, no letter, number or symbol" },
+        ]);
+    });
+
+    it("the note on phrase triggers counts the ones that are really imported", () => {
+        const note = (n: number): string => `${n} trigger${n === 1 ? " has" : "s have"} spaces or separators: select the text and run "Expand trigger at cursor", or press Tab with "Expand on Tab" on`;
+        const found = textSnippetsDataToSnippets(data("a b : 1\nc d : 2\ne f : 3"));
+        expect(found.notes).toEqual([note(3)]);
+        expect(withSelectionNotes(found.notes, ["a b", "plain"])).toEqual([note(1)]);
+        expect(withSelectionNotes(found.notes, ["plain"])).toEqual([]);
+        expect(withSelectionNotes(["own word separators", ...found.notes], ["a b", "c d"])).toEqual([note(2), "own word separators"]);
     });
 
     it("skips a lone structural symbol but accepts multi-char symbol triggers", () => {
@@ -559,7 +592,7 @@ describe("textSnippetsDataToSnippets: Unicode triggers", () => {
         ]);
     });
 
-    it.each(["my name", "a/b", "price$", "t."])("still skips %s (spaces, separators, / and $)", (trigger) => {
+    it.each(["a/b", "price$", "my price$"])("still skips %s (/ and $)", (trigger) => {
         const r = textSnippetsDataToSnippets(data(`${trigger} : x`));
         expect(r.snippets).toEqual({});
         expect(r.skipped.map((s) => s.trigger)).toEqual([trigger]);
@@ -591,7 +624,6 @@ describe("textSnippetsDataToSnippets: Unicode triggers", () => {
         ["mark-leading trigger", "\u0301a"],
         ["enclosing mark", "a\u20DD"],
         ["no-break space", "a\u00A0b"],
-        ["space", "a b"],
         ["slash", "a/b"],
         ["dollar", "a$b"],
         ["backslash", "a\\b"],

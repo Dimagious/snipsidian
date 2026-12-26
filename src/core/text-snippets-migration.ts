@@ -5,6 +5,7 @@ import { textSnippetsExpansion } from "../store/migrations";
 import {
     TEXT_SNIPPETS_GROUP_SLUG,
     textSnippetsDataToSnippets,
+    withSelectionNotes,
     type TextSnippetsSkip,
     type TextSnippetsWarning,
 } from "../packages/text-snippets";
@@ -57,7 +58,7 @@ export function planTextSnippetsMigration(
     // Everything else stays: per-entry trigger length/charset and replacement
     // length (a failing entry is skipped and reported, the rest imports) and
     // the 2 MiB total-size cap (fails the whole migration, original untouched).
-    const gate = { allowUnicode: true, maxSnippets: Infinity };
+    const gate = { allowUnicode: true, allowSelectionTriggers: true, maxSnippets: Infinity };
     const skipped = [...parsed.skipped];
     const acceptedEntries: Array<[string, string]> = [];
     for (const [trigger, replace] of Object.entries(parsed.snippets)) {
@@ -75,7 +76,7 @@ export function planTextSnippetsMigration(
     // Nothing convertible (an empty file, or only skipped records): the
     // validator rejects an empty package, but this is a valid, empty library.
     if (acceptedEntries.length === 0) {
-        return { settings: { snippets: {}, expansion }, ok: true, importedCount: 0, skipped, warnings, notes: parsed.notes };
+        return { settings: { snippets: {}, expansion }, ok: true, importedCount: 0, skipped, warnings, notes: withSelectionNotes(parsed.notes, []) };
     }
 
     // The store is empty here, so no cross-group collisions are possible.
@@ -99,6 +100,6 @@ export function planTextSnippetsMigration(
         importedCount: Object.keys(snippets).length,
         skipped,
         warnings,
-        notes: parsed.notes,
+        notes: withSelectionNotes(parsed.notes, Object.keys(plan.importable)),
     };
 }
