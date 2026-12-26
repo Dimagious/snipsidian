@@ -35,6 +35,9 @@ export interface ControlHost {
  *  stale/unexpected key" contract the module doc already promises,
  *  now enforced by an explicit list instead of "any field under
  *  `expansion` passes through". */
+/** B-258: the most characters of the word separators field that are stored; the set in effect is cleaned on use. */
+export const MAX_SEPARATORS_LENGTH = 200;
+
 const EXPANSION_FIELDS = new Set(["requirePrefix", "prefixChar", "highlight", "onType", "onTab", "separators"]);
 
 /**
@@ -61,9 +64,12 @@ export function createControlHost(plugin: SnipSidianPlugin): ControlHost {
         setControlValue(key: string, value: unknown): void | Promise<void> {
             const [section, field] = key.split(".");
             if (section === "expansion" && field && EXPANSION_FIELDS.has(field)) {
+                // B-258: the separators are text; anything else is refused, and a long paste is cut.
+                if (field === "separators" && typeof value !== "string") return undefined;
+                const stored = field === "separators" && typeof value === "string" ? value.slice(0, MAX_SEPARATORS_LENGTH) : value;
                 plugin.settings.expansion = {
                     ...plugin.settings.expansion,
-                    [field]: value,
+                    [field]: stored,
                 };
                 return plugin.saveSettings();
             }

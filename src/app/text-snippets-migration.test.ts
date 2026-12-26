@@ -109,6 +109,19 @@ describe("app/text-snippets-migration: migrateTextSnippetsData", () => {
         );
     });
 
+    it("says in the Notice that the word separators were taken over, and only then (B-258)", async () => {
+        const changed = setup('{"snippets_file":"a : b","wordDelimiters":".,-"}');
+        const outcome = await migrateTextSnippetsData({ adapter: asAdapter(changed.adapter), dir: DIR, saved: changed.saved });
+        expect(outcome.settings.expansion?.separators).toBe(".,-");
+        expect(notices[0]).toBe(
+            `Snipsy imported your Text Snippets settings: 1 imported. Word separators kept from Text Snippets. Original saved as ${DIR}/text-snippets-backup.json. Details are in the developer console.`,
+        );
+        notices.length = 0;
+        const plain = setup('{"snippets_file":"a : b"}');
+        await migrateTextSnippetsData({ adapter: asAdapter(plain.adapter), dir: DIR, saved: plain.saved });
+        expect(notices[0]).not.toContain("Word separators");
+    });
+
     it("an existing backup is kept and a suffixed one is written", async () => {
         const { adapter, saved } = setup();
         adapter.files.set(`${DIR}/text-snippets-backup.json`, "earlier");

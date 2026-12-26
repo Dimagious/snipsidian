@@ -18,13 +18,14 @@ import {
     isWordlessTrigger,
     WORDLESS_TRIGGER_MESSAGE,
     isSelectionTrigger,
+    isSelectionTriggerWith,
     RESERVED_TRIGGER,
     RESERVED_TRIGGER_MESSAGE,
     selectionCharsetProblem,
     matchesTriggerCharset,
     normalizeTrigger,
 } from "../engine/triggers";
-import { cleanSeparators } from "../shared/delimiters";
+import { DEFAULT_SEPARATORS, cleanSeparators } from "../shared/delimiters";
 import { INSTALL_MAX_REPLACEMENT_LEN, INSTALL_MAX_TRIGGER_LEN } from "../services/package-validator";
 
 /** Id of the abandoned "Text Snippets" community plugin (B-174). */
@@ -66,9 +67,6 @@ const DEFAULT_END = "$end$";
 const DEFAULT_NEWLINE = "$nl$";
 const DEFAULT_STOP = "$tb$";
 const DEFAULT_PASTE = "$pst$";
-
-/** Default `wordDelimiters` of the source plugin (`main.ts` v0.1.2). */
-const DEFAULT_WORD_DELIMITERS = "$()[]{}<>,.!?;:'\"\\/";
 
 /** Snipsy fields are `$1`..`$9`. */
 const MAX_STOPS = 9;
@@ -270,16 +268,22 @@ function triggerProblem(trigger: string): string | null {
     return null;
 }
 
+/** In the default `wordDelimiters` of the source plugin, not in Snipsy's default separators: `$ < > \ /`. */
+const EXTRA_DEFAULT_DELIMITERS = "$<>\\/";
+
 /**
  * B-258: the source plugin's `wordDelimiters` as Snipsy separators, or
- * `undefined` when they were never changed. Its defaults also hold
- * `$ < > \\ /`; those are not carried over, because `<` and `>` would turn off
- * arrows such as `->` for someone who never chose them.
+ * `undefined` when they come to Snipsy's own default. Its defaults also hold
+ * `$ < > \ /`; those are always left out, even from a set someone changed,
+ * because `<` and `>` would turn off arrows such as `->` for a person who only
+ * added `-`. A character that was added is kept; one that was removed stays gone.
  */
 export function customSeparators(wordDelimiters: unknown): string | undefined {
     if (typeof wordDelimiters !== "string") return undefined;
-    const chars = cleanSeparators(wordDelimiters);
-    return sameCharacters(chars, DEFAULT_WORD_DELIMITERS) ? undefined : chars;
+    const chars = Array.from(cleanSeparators(wordDelimiters))
+        .filter((ch) => !EXTRA_DEFAULT_DELIMITERS.includes(ch))
+        .join("");
+    return sameCharacters(chars, DEFAULT_SEPARATORS) ? undefined : chars;
 }
 
 /** Two sets of characters, each without repeats: equal whatever the order. */
@@ -290,8 +294,10 @@ export function sameCharacters(a: string, b: string): boolean {
 const SELECTION_NOTE_RE = /^\d+ triggers? (?:has|have) spaces or separators: /;
 
 /** B-257: these came across but typing will not expand them, so say how to. */
-function selectionNotes(triggers: Iterable<string>): string[] {
-    const count = Array.from(triggers).filter(isSelectionTrigger).length;
+function selectionNotes(triggers: Iterable<string>, separators?: string): string[] {
+    const isSep = separators === undefined ? isSelectionTrigger : (key: string): boolean =>
+        isSelectionTriggerWith(key, (ch) => /^\s$/.test(ch) || separators.includes(ch));
+    const count = Array.from(triggers).filter(isSep).length;
     if (count === 0) return [];
     return [
         `${count} trigger${count === 1 ? " has" : "s have"} spaces or separators: select the text and run "Expand trigger at cursor", or press Tab with "Expand on Tab" on`,
@@ -301,10 +307,11 @@ function selectionNotes(triggers: Iterable<string>): string[] {
 /**
  * The parser counts the phrase triggers it found; a later step can drop some (a trigger another group already
  * holds, one the install gate refuses). Replaces that count in `notes` with one over the triggers that are
- * really imported, so the note never promises more than was written.
+ * really imported, so the note never promises more than was written. `separators`: count with these characters
+ * (plus whitespace) instead of the ones in effect, for the set the import preview offers.
  */
-export function withSelectionNotes(notes: readonly string[], imported: Iterable<string>): string[] {
-    return [...selectionNotes(imported), ...notes.filter((note) => !SELECTION_NOTE_RE.test(note))];
+export function withSelectionNotes(notes: readonly string[], imported: Iterable<string>, separators?: string): string[] {
+    return [...selectionNotes(imported, separators), ...notes.filter((note) => !SELECTION_NOTE_RE.test(note))];
 }
 
 function preview(record: string): string {

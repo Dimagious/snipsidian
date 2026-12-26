@@ -400,6 +400,10 @@ describe("textSnippetsDataToSnippets: skips", () => {
         expect(found.notes).toEqual([note(3)]);
         expect(withSelectionNotes(found.notes, ["a b", "plain"])).toEqual([note(1)]);
         expect(withSelectionNotes(found.notes, ["plain"])).toEqual([]);
+        // counted with another set: `a-b` needs a selection once `-` ends a word, `a b` always does
+        expect(withSelectionNotes([], ["a-b", "plain"])).toEqual([]);
+        expect(withSelectionNotes([], ["a-b", "plain"], "-")).toEqual([note(1)]);
+        expect(withSelectionNotes([], ["e.g.", "a b"], "-")).toEqual([note(1)]);
         expect(withSelectionNotes(["own word separators", ...found.notes], ["a b", "c d"])).toEqual([note(2), "own word separators"]);
     });
 
@@ -674,8 +678,26 @@ describe("textSnippetsDataToSnippets: word delimiters (B-258)", () => {
 
     it("hands over a changed set, usable characters only; an empty one too", () => {
         expect(separators({ wordDelimiters: " .,-a" })).toBe(".,-");
-        expect(separators({ wordDelimiters: `${DEFAULT}-` })).toBe(`${DEFAULT}-`);
         expect(separators({ wordDelimiters: "" })).toBe("");
+    });
+});
+
+describe("textSnippetsDataToSnippets: the extra defaults of Text Snippets are always dropped (B-258)", () => {
+    const DEFAULT = "$()[]{}<>,.!?;:'\"\\/";
+    const separators = (wordDelimiters: string): string | undefined =>
+        textSnippetsDataToSnippets(data("a : b", { wordDelimiters })).separators;
+
+    it("keeps `-` added to the defaults without `$ < > \\ /`, so `->`, `=>` and `<=` still type", () => {
+        expect(separators(`${DEFAULT}-`)).toBe("()[]{},.!?;:'\"-");
+        expect(separators(`${DEFAULT}-`)).not.toMatch(/[<>$\\/]/);
+    });
+    it("a set that is Snipsy's default after the extras are dropped is not offered", () => {
+        expect(separators(".,!?;:()[]{}'\"")).toBeUndefined();
+        expect(separators(`<>${DEFAULT}`)).toBeUndefined();
+    });
+    it("a removed default stays removed, and the extras go from a set without them too", () => {
+        expect(separators("$<>.,")).toBe(".,");
+        expect(separators("$<>\\/")).toBe("");
     });
 });
 

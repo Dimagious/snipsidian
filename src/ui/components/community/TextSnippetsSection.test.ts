@@ -440,6 +440,43 @@ describe("TextSnippetsSection: Unicode triggers", () => {
         expect(separatorRow()).toBeUndefined();
     });
 
+    it("the selection note counts with the separators the switch offers, and follows the switch (B-258)", async () => {
+        const info = (): string => document.body.querySelector(".modal-content .snipsy-espanso-skip-status")?.textContent ?? "";
+        const one = "1 trigger has spaces or separators";
+        // `a-b` is cut by their added `-`: a selection trigger only if their set is taken
+        files.set(SOURCE, JSON.stringify({ snippets_file: "a-b : x", wordDelimiters: ".-" }));
+        await clickAndSettle(mount());
+        expect(info()).toBe("");
+        takeSeparators();
+        expect(info()).toBe(`1 imported; ${one}: select the text and run "Expand trigger at cursor", or press Tab with "Expand on Tab" on`);
+        const off = separatorRow()?.querySelector("input");
+        if (off) {
+            off.checked = false;
+            off.dispatchEvent(new Event("change"));
+        }
+        expect(info()).toBe("");
+    });
+
+    it("the selection note drops a trigger their set no longer cuts", async () => {
+        const info = (): string => document.body.querySelector(".modal-content .snipsy-espanso-skip-status")?.textContent ?? "";
+        // `e.g.` holds `.` now; their set has no `.`
+        files.set(SOURCE, JSON.stringify({ snippets_file: "e.g. : x", wordDelimiters: "-" }));
+        await clickAndSettle(mount());
+        expect(info()).toContain("1 trigger has spaces or separators");
+        takeSeparators();
+        expect(info()).not.toContain("spaces or separators");
+        expect(info()).toBe("");
+    });
+
+    it("the prefix character stays a separator in the offered set (B-258)", async () => {
+        const info = (): string => document.body.querySelector(".modal-content .snipsy-espanso-skip-status")?.textContent ?? "";
+        plugin.settings.expansion = { requirePrefix: true, prefixChar: ";" };
+        files.set(SOURCE, JSON.stringify({ snippets_file: "a;b : x", wordDelimiters: "-" }));
+        await clickAndSettle(mount());
+        takeSeparators();
+        expect(info()).toContain("1 trigger has spaces or separators");
+    });
+
     it("a failed save puts the separators back along with the snippets", async () => {
         files.set(SOURCE, JSON.stringify({ snippets_file: "brb : x", wordDelimiters: "." }));
         await clickAndSettle(mount());

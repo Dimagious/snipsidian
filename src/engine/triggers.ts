@@ -278,7 +278,12 @@ export function isCompoundTrigger(key: string): boolean {
  * that needs a selection.
  */
 export function isSelectionTrigger(key: string): boolean {
-    return Array.from(key).some(isSeparator) && normalizeTrigger(key) === key && !isBadTrigger(key);
+    return isSelectionTriggerWith(key, isSeparator);
+}
+
+/** {@link isSelectionTrigger} for separators that are not the ones in effect yet (the import preview offers a set). */
+export function isSelectionTriggerWith(key: string, isSep: (ch: string) => boolean): boolean {
+    return Array.from(key).some(isSep) && normalizeTrigger(key) === key && !isBadTrigger(key);
 }
 
 /**

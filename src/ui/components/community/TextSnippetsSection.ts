@@ -12,7 +12,7 @@ import { PackagePreviewModal } from "../Modals";
 import { countAppliedChanges, planGroupedImport } from "../../../core/install-plan";
 import { commitSettings } from "../../../core/commit-snippets";
 import { describeSeparators, triggersCutBy } from "../../../core/word-separators";
-import { effectiveSeparators } from "../../../store/expansion-mode";
+import { effectivePrefix, effectiveSeparators } from "../../../store/expansion-mode";
 import { getDict } from "../../../store/snippets";
 import { renderSettingGroup } from "../../utils/setting-group";
 import { sanitizeForNotice } from "../../../shared/notice-text";
@@ -176,12 +176,16 @@ export class TextSnippetsSection {
     const warningsKept = parsed.warnings.filter((w) =>
       Object.prototype.hasOwnProperty.call(plan.importable, w.trigger),
     );
-    parsed = {
+    // B-258: how many triggers need a selection depends on the separators, and the import may offer others.
+    const rawNotes = parsed.notes;
+    const importedTriggers = Object.keys(plan.importable);
+    const withSeparators = (separators?: string): TextSnippetsImportResult => ({
       ...parsed,
       skipped: skippedAll,
       warnings: warningsKept,
-      notes: withSelectionNotes(parsed.notes, Object.keys(plan.importable)),
-    };
+      notes: withSelectionNotes(rawNotes, importedTriggers, separators),
+    });
+    parsed = withSeparators();
     const parsedCount = Object.keys(plan.importable).length;
     const summary = formatTextSnippetsSummary(parsedCount, parsed);
     if (parsedCount === 0) {
@@ -202,6 +206,13 @@ export class TextSnippetsSection {
       plan.diff,
     );
     let takeSeparators = false;
+    const offered = parsed.separators;
+    // In prefix mode the prefix character ends a word whatever the set says.
+    const prefix = effectivePrefix(this.plugin.settings);
+    const offeredInEffect =
+      offered === undefined ? undefined : prefix === undefined || offered.includes(prefix) ? offered : offered + prefix;
+    const reported = (): TextSnippetsImportResult =>
+      takeSeparators ? withSeparators(offeredInEffect) : parsed;
     modal.onConfirm = async (resolved) => {
       // The modal only logs a rejected onConfirm, so surface it here.
       try {
@@ -211,7 +222,7 @@ export class TextSnippetsSection {
           ? { ...settings.expansion, separators: parsed.separators }
           : settings.expansion;
         await commitSettings(settings, { snippets: resolved, expansion }, () => this.plugin.saveSettings());
-        this.report(statusEl, countAppliedChanges(plan.diff, resolved), parsedCount, parsed);
+        this.report(statusEl, countAppliedChanges(plan.diff, resolved), parsedCount, reported());
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         new Notice(`Failed to import Text Snippets: ${sanitizeForNotice(message)}`);
@@ -236,20 +247,32 @@ export class TextSnippetsSection {
         .addToggle((t) => {
           t.setValue(false).onChange((value) => {
             takeSeparators = value;
+            showInfo();
           });
         });
       modal.contentEl.insertBefore(row.settingEl, modal.contentEl.querySelector(".modal-button-container"));
     }
     // Skipped records and warnings are visible BEFORE the user applies
-    // (same injection as the Espanso flow).
-    if (hasReport(parsed)) {
-      const infoEl = modal.contentEl.createDiv({
-        cls: "snipsy-espanso-skip-status",
-        attr: { "aria-live": "polite" },
-      });
-      infoEl.setText(summary);
-      modal.contentEl.insertBefore(infoEl, modal.contentEl.firstChild);
+    // (same injection as the Espanso flow). Redrawn when the separators
+    // switch changes what the notes count.
+    let infoEl: HTMLElement | null = null;
+    function showInfo(): void {
+      const view = reported();
+      if (!hasReport(view)) {
+        infoEl?.remove();
+        infoEl = null;
+        return;
+      }
+      if (!infoEl) {
+        infoEl = modal.contentEl.createDiv({
+          cls: "snipsy-espanso-skip-status",
+          attr: { "aria-live": "polite" },
+        });
+        modal.contentEl.insertBefore(infoEl, modal.contentEl.firstChild);
+      }
+      infoEl.setText(formatTextSnippetsSummary(parsedCount, view));
     }
+    showInfo();
   }
 
   private report(

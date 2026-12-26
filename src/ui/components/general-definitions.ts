@@ -22,6 +22,8 @@ export interface GeneralDefinitionsHandlers {
     startImport(): void;
     revealDataFile(): void;
     restoreDefaults(): void | Promise<void>;
+    /** B-258: put the word separators back to the default set. */
+    resetSeparators(): void | Promise<void>;
 }
 
 /**
@@ -102,6 +104,13 @@ export function buildGeneralDefinitions(
             aliases: ["delimiter", "punctuation", "trigger"],
             control: { type: "text", key: "expansion.separators", defaultValue: DEFAULT_SEPARATORS },
         } satisfies SettingDefinitionControl,
+        {
+            name: "Reset word separators",
+            desc: `Back to the default: ${describeSeparators(DEFAULT_SEPARATORS)}`,
+            aliases: ["delimiter", "punctuation", "default"],
+            buttonText: "Reset to default",
+            action: () => void handlers.resetSeparators(),
+        } satisfies SnipsyActionDef,
         {
             // B-176: independent of the prefix toggle (never dimmed by it).
             name: "Highlight expansions",

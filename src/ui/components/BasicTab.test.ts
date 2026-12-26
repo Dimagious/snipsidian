@@ -408,6 +408,18 @@ describe("BasicTab — Expansion section (B-137/B-150)", () => {
             expect(input(mount().root).value).toBe(".,-");
         });
 
+        it("Reset to default puts the default set back, saves, and shows it in the field", async () => {
+            plugin.settings.expansion = { onTab: true, separators: ".,-" };
+            const { root } = mount();
+            expect(input(root).value).toBe(".,-");
+            const resetRow = rowByTitle(root, "Reset word separators");
+            expect(groupBody(root, "Expansion").contains(resetRow)).toBe(true);
+            await click(buttonInRow(resetRow, "Reset to default"));
+            await flush();
+            expect(plugin.settings.expansion).toEqual({ onTab: true, separators: ".,!?;:()[]{}\"'" });
+            expect(input(root).value).toBe(".,!?;:()[]{}\"'");
+        });
+
         it("names the snippets an added character cuts", () => {
             plugin.settings.snippets = { "->": "x" };
             const desc = (): string => row(mount().root).querySelector(".setting-item-description")?.textContent ?? "";

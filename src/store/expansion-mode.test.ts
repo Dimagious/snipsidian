@@ -1,5 +1,10 @@
-import { describe, it, expect } from "vitest";
-import { DEFAULT_SEPARATORS } from "../shared/delimiters";
+import { describe, it, expect, vi } from "vitest";
+import { DEFAULT_SEPARATORS, cleanSeparators } from "../shared/delimiters";
+vi.mock("../shared/delimiters", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../shared/delimiters")>();
+    return { ...actual, cleanSeparators: vi.fn(actual.cleanSeparators) };
+});
+
 import { effectivePrefix, effectiveSeparators, expandsOnTab, expandsOnType } from "./expansion-mode";
 
 describe("store/expansion-mode (B-255)", () => {
@@ -68,5 +73,22 @@ describe("effectiveSeparators (B-258)", () => {
         expect(effectiveSeparators({ expansion: off })).toBe(".");
         expect(effectiveSeparators({ expansion: { ...off, requirePrefix: true } })).toBe(".;");
         expect(effectiveSeparators({ expansion: { separators: ".;", prefixChar: ";", requirePrefix: true } })).toBe(".;");
+    });
+
+    it("repeated calls give the same value and clean the text once; a change invalidates (hot path)", () => {
+        const clean = vi.mocked(cleanSeparators);
+        const a = { expansion: { separators: "a.,-", prefixChar: ":", requirePrefix: true } };
+        clean.mockClear();
+        const first = effectiveSeparators(a);
+        for (let i = 0; i < 100; i++) expect(effectiveSeparators(a)).toBe(first);
+        expect(first).toBe(".,-:");
+        expect(clean).toHaveBeenCalledTimes(1);
+
+        // a changed text, a changed prefix and a switched-off prefix each give the matching value, never the stale one
+        expect(effectiveSeparators({ expansion: { separators: ".,", prefixChar: ":", requirePrefix: true } })).toBe(".,:");
+        expect(effectiveSeparators({ expansion: { separators: ".,", prefixChar: ";", requirePrefix: true } })).toBe(".,;");
+        expect(effectiveSeparators({ expansion: { separators: ".,", prefixChar: ";" } })).toBe(".,");
+        expect(effectiveSeparators(a)).toBe(".,-:");
+        expect(clean).toHaveBeenCalledTimes(3);
     });
 });

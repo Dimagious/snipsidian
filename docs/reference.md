@@ -92,8 +92,7 @@ eaten by the expansion. It is one switch for every snippet, off by default.
 - Letters, digits, spaces and emoji in the field are ignored. An empty field leaves only whitespace.
 - In [prefix mode](#prefix-mode) the prefix character always ends a word, in the field or not.
 
-It is one set for every snippet, kept in the settings of this plugin. To go back, enter the default from the row's
-description.
+It is one set for every snippet, kept in the settings of this plugin. To go back, press **Reset to default** on the row below it.
 
 ### Highlight expansions
 

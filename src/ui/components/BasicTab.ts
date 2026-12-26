@@ -9,6 +9,7 @@ import { commitSnippets, commitSnippetsAndPatterns } from "../../core/commit-sni
 import { buildBackupObject, planJsonPatternImport, readBackupFile } from "../../core/json-backup";
 import { validatePackageForInstall } from "../../services/package-validator";
 import { sanitizeForNotice } from "../../shared/notice-text";
+import { DEFAULT_SEPARATORS } from "../../shared/delimiters";
 import { renderDefinitionGroups } from "../utils/setting-definitions";
 import { createControlHost } from "../utils/settings-control-path";
 import { buildGeneralDefinitions, type GeneralDefinitionsHandlers } from "./general-definitions";
@@ -57,7 +58,10 @@ export class BasicTab {
         private onDeclarativeChange?: () => void,
     ) {}
 
+    private root: HTMLElement | null = null;
+
     render(root: HTMLElement) {
+        this.root = root;
         root.empty();
 
         const definitions = buildGeneralDefinitions(this.plugin, this.definitionHandlers());
@@ -77,7 +81,23 @@ export class BasicTab {
             startImport: () => this.startImport(),
             revealDataFile: () => this.revealDataFile(),
             restoreDefaults: () => this.restoreDefaults(),
+            resetSeparators: () => this.resetSeparators(),
         };
+    }
+
+    /** B-258: the word separators back to the default set (the field shows it again). */
+    private async resetSeparators() {
+        this.plugin.settings.expansion = { ...this.plugin.settings.expansion, separators: DEFAULT_SEPARATORS };
+        try {
+            await this.plugin.saveSettings();
+        } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            new Notice(`Reset failed: ${sanitizeForNotice(message)}`);
+            return;
+        }
+        new Notice("Word separators are back to the default");
+        this.onDeclarativeChange?.();
+        if (this.root?.isConnected) this.render(this.root);
     }
 
     /** B-131: bring back shipped defaults the user previously deleted.
