@@ -1,12 +1,14 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import {
     BLOCK_MARKER_TRIGGER_RE,
+    describeEmojiProblem,
     findInvisibleTriggerChar,
     isBadTrigger,
     isSelectionTrigger,
     matchesSelectionCharset,
     matchesTriggerCharset,
     normalizeTrigger,
+    resetEmojiPatternsForTests,
     TRIGGER_CHARSET_RE,
 } from "./triggers";
 
@@ -226,5 +228,91 @@ describe("triggers.findInvisibleTriggerChar", () => {
     it("returns null for visible triggers", () => {
         expect(findInvisibleTriggerChar("прив")).toBeNull();
         expect(findInvisibleTriggerChar("cafe\u0301")).toBeNull();
+    });
+});
+
+describe("triggers: emoji edge cases", () => {
+    it.each([
+        ["an unassigned code point in a reserved pictograph range", "\u{1FC00}"],
+        ["an unassigned pictograph next to letters", "a\u{1FFFD}b"],
+        ["an unassigned pictograph after a joiner", "\u{1F600}\u200D\u{1FC00}"],
+    ])("rejects %s when opted in", (_name, t) => {
+        expect(matchesTriggerCharset(t, true)).toBe(false);
+    });
+
+    it("names the joiner when it joins an unassigned code point to an emoji", () => {
+        expect(findInvisibleTriggerChar("\u{1F600}\u200D\u{1FC00}")).toBe("U+200D");
+    });
+
+    it.each([
+        ["a plain emoji", "\u{1F600}\u0301"],
+        ["a heart with its selector", "\u2764\uFE0F\u0301"],
+        ["a family", "\u{1F468}\u200D\u{1F469}\u0301"],
+        ["a keycap", "1\uFE0F\u20E3\u0301"],
+        ["an emoji, then a spacing mark", "\u{1F600}\u0903"],
+        ["an emoji in the middle of a word", "a\u{1F600}\u0301b"],
+    ])("rejects a combining mark right after %s", (_name, t) => {
+        expect(matchesTriggerCharset(t, true)).toBe(false);
+        expect(describeEmojiProblem(t)).toBe("trigger has a combining mark right after an emoji");
+    });
+
+    it("keeps an emoji followed by a letter, and a mark after a letter", () => {
+        expect(matchesTriggerCharset("\u{1F600}e", true)).toBe(true);
+        expect(matchesTriggerCharset("e\u0301\u{1F600}", true)).toBe(true);
+        expect(describeEmojiProblem("\u{1F600}e")).toBeNull();
+        expect(describeEmojiProblem("\u2764\uFE0F")).toBeNull();
+    });
+
+    it.each(["1\u20E3", "#\u20E3", "*\u20E3", "a1\u20E3"])("names a keycap without U+FE0F in %j", (t) => {
+        expect(matchesTriggerCharset(t, true)).toBe(false);
+        expect(describeEmojiProblem(t)).toBe(
+            "trigger has a keycap without the variation selector U+FE0F, so it is not a whole emoji",
+        );
+    });
+
+    it.each([
+        ["alone", "\u{1FFFD}", "1FFFD"],
+        ["between letters", "a\u{1FC00}b", "1FC00"],
+    ])("names a pictograph the device does not know as an emoji, %s", (_name, t, cp) => {
+        expect(describeEmojiProblem(t)).toBe(
+            `trigger has a character this device does not know as an emoji (U+${cp})`,
+        );
+    });
+
+    it("has no emoji reason for a whole keycap or plain text", () => {
+        expect(describeEmojiProblem("1\uFE0F\u20E3")).toBeNull();
+        expect(describeEmojiProblem("abc")).toBeNull();
+    });
+});
+
+describe("triggers: engine without Unicode emoji properties", () => {
+    const RealRegExp = RegExp;
+
+    beforeEach(() => {
+        resetEmojiPatternsForTests();
+        vi.spyOn(globalThis, "RegExp").mockImplementation(function (this: unknown, source: string | RegExp, flags?: string) {
+            if (typeof source === "string" && source.includes("Extended_Pictographic")) {
+                throw new SyntaxError("Invalid property name");
+            }
+            return new RealRegExp(source, flags);
+        });
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        resetEmojiPatternsForTests();
+    });
+
+    it("does not throw, logs once with context, and falls back to the plain checks", () => {
+        const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        expect(matchesTriggerCharset("\u{1F600}", true)).toBe(true); // a plain symbol emoji is still a symbol
+        expect(matchesTriggerCharset("\u2764\uFE0F", true)).toBe(false); // the selector is invisible without the rule
+        expect(findInvisibleTriggerChar("\u2764\uFE0F")).toBe("U+FE0F");
+        expect(describeEmojiProblem("\u{1F600}\u0301")).toBeNull();
+        expect(describeEmojiProblem("1\u20E3")).not.toBeNull(); // the keycap rule needs no property
+        expect(describeEmojiProblem("\u{1FFFD}")).toBeNull(); // no property, no unknown-emoji reason
+        expect(log).toHaveBeenCalledTimes(1);
+        expect(String(log.mock.calls[0]?.[0])).toContain("[snipsy] emoji triggers are limited");
+        expect(log.mock.calls[0]?.[1]).toBeInstanceOf(SyntaxError);
     });
 });
