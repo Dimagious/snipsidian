@@ -971,7 +971,7 @@ export class SnippetsTab {
         // mis-disable some unrelated future group of the same name).
         // Same hygiene pattern as the delete-group cleanup above. B-265: the
         // pattern rules filed under the group are renamed with it.
-        renameGroupInSettings(this.plugin.settings, group, newSlug, merged);
+        renameGroupInSettings(this.plugin.settings, group, newSlug, merged, skipped > 0);
 
         try {
             await this.plugin.saveSettings();

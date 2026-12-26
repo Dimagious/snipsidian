@@ -96,11 +96,13 @@ export function makeContext(
 }
 
 /**
- * B-168: builds the dictionary of the groups that opted in to code and math;
- * `undefined` = none did. A function: it is called only when the caret is
- * there, so ordinary typing pays nothing for the setting.
+ * B-168: the groups that opted in to code and math. `any` is the O(1) check
+ * (is there a group at all, so is the place worth looking at); `build` makes
+ * the dictionary and is called only when the caret is in code or math, so
+ * ordinary typing pays nothing for the setting. `build` returns `undefined`
+ * when no group is usable.
  */
-export type CodeDict = () => Dict | undefined;
+export type CodeDict = { any(): boolean; build(): Dict | undefined };
 
 /** Which snippets and rules apply at the caret, and the context to expand them with. */
 type Scope = { dict: Dict; patterns: readonly CompiledRule[]; ctx: ExpandContext; opener?: string };
@@ -111,7 +113,7 @@ type Scope = { dict: Dict; patterns: readonly CompiledRule[]; ctx: ExpandContext
  * guard refuses it as before.
  */
 function scopeAt(ctx: ExpandContext, dict: Dict, patterns: readonly CompiledRule[], codeDict: CodeDict | undefined): Scope {
-    const own = isCodeContext(ctx) ? codeDict?.() : undefined;
+    const own = codeDict?.any() && isCodeContext(ctx) ? codeDict.build() : undefined;
     if (!own) return { dict, patterns, ctx };
     return {
         dict: own,
@@ -516,7 +518,11 @@ export function canExpandAtCursor(
     const plan = planCursorExpansion(editor, dict, prefix, patterns, true, codeDict);
     if (!plan) return undefined;
     if (plan.codeDict) return plan; // found among the groups that opted in, with the context already checked
-    const ctx = makeContext(editor, undefined, clock.now(), undefined, plan.cursor.line, plan.input.sepCh);
+    // The scan the plan already made, when it was taken at the same place: not a third pass over the note.
+    const ctx =
+        plan.here?.line === plan.cursor.line && plan.here.ch === plan.input.sepCh
+            ? plan.here.ctx
+            : makeContext(editor, undefined, clock.now(), undefined, plan.cursor.line, plan.input.sepCh);
     return shouldExpandHere(ctx) ? plan : undefined;
 }
 
@@ -529,6 +535,8 @@ export type CursorExpansion = CursorInput & {
     /** B-168: the caret is in code or math and this is the dictionary of the groups that opted in, the one the
      *  trigger was found in. */
     codeDict?: Dict;
+    /** The context `planCursorExpansion` already computed (a group opted in) and where: reused, not scanned again. */
+    here?: { line: number; ch: number; ctx: ExpandContext };
 };
 
 /**
@@ -546,16 +554,19 @@ function planCursorExpansion(
     manual: boolean,
     codeDict?: CodeDict,
 ): CursorExpansion | undefined {
-    if (codeDict) {
+    // O(1) first: with no group opted in (the default) the three-pass context scan is not paid at all.
+    if (codeDict?.any()) {
         const cursor = editor.getCursor();
         const here = makeContext(editor, undefined, clock.now(), undefined, cursor.line, cursor.ch);
         // The dictionary is built only where it is used: Tab in prose never pays for it.
-        const own = isCodeContext(here) ? codeDict() : undefined;
+        const own = isCodeContext(here) ? codeDict.build() : undefined;
         if (own) {
-            const scope = scopeAt(here, dict, patterns, () => own);
+            const scope = scopeAt(here, dict, patterns, { any: () => true, build: () => own });
             const found = planOnLine(editor, scope.dict, prefix, scope.patterns, manual, scope.opener);
             return found && { ...found, codeDict: own };
         }
+        const found = planOnLine(editor, dict, prefix, patterns, manual);
+        return found && { ...found, here: { line: cursor.line, ch: cursor.ch, ctx: here } };
     }
     return planOnLine(editor, dict, prefix, patterns, manual);
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { canExpandAtCursor, tryExpandAtCursor, tryExpandAtSeparator, tryExpandInstant } from "../../adapters/obsidian-editor";
-import { getCodeDict, getDict } from "../../store/snippets";
+import { codeDictOf, getCodeDict, getDict } from "../../store/snippets";
 import { getCompiledPatterns } from "../../store/patterns";
 import type { SnipSidianSettings } from "../../types";
 import { asEditor, makeMockEditor } from "../factories/editor";
@@ -36,7 +36,7 @@ async function run(text: string, over: Partial<SnipSidianSettings> = {}, mode: M
         cursor: { line: before.length - 1, ch: before[before.length - 1]?.length ?? 0 },
     });
     const patterns = getCompiledPatterns(settings).rules;
-    const deps = { now: NOW, prefix, patterns, codeDict: () => getCodeDict(settings) };
+    const deps = { now: NOW, prefix, patterns, codeDict: codeDictOf(() => settings) };
     const dict = getDict(settings);
     const result =
         mode === "separator" ? await tryExpandAtSeparator(asEditor(editor), dict, deps)
@@ -148,7 +148,7 @@ describe("a group that opted in expands in code and math (B-168)", () => {
                 getDict(settings),
                 undefined,
                 [],
-                () => getCodeDict(settings),
+                codeDictOf(() => settings),
             );
         expect(check("`al`", 3, SETTINGS)?.codeDict).toEqual(getCodeDict(SETTINGS));
         expect(check("`loose`", 6, SETTINGS)).toBeUndefined();

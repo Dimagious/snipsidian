@@ -116,6 +116,22 @@ describe("markdown: inline code", () => {
         expect(isInInlineCode("``x", 3)).toBe(true); // still typing
         expect(isInInlineCode("`a``b`", 4)).toBe(true); // a double run inside single code is text
     });
+
+    it("an unmatched backtick run is text and does not turn the rest of the line into code", () => {
+        for (const line of ["a `` b", "``x `a` sig", "`a` `` sig", "use `` here, then `a` sig"]) {
+            expect(isInInlineCode(line, line.length)).toBe(false);
+        }
+        // The opener that is still being typed, and a closed span after a stray run, keep working.
+        expect(isInInlineCode("a ``", 4)).toBe(true);
+        expect(isInInlineCode("``x `a` sig", 6)).toBe(true); // inside `a`
+        expect(isInInlineCode("a `` b `c", 9)).toBe(true);
+        expect(isInInlineCode("a ``x y", 7)).toBe(true); // typing a span with a space inside
+    });
+
+    it("looks at the text after the caret: a closer there means the caret is inside", () => {
+        expect(isInInlineCode("`abc` rest", 2)).toBe(true);
+        expect(isInInlineCode("`abc` rest", 6)).toBe(false);
+    });
 });
 
 describe("markdown: math (B-167)", () => {

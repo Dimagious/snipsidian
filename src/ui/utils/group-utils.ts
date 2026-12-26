@@ -1,6 +1,6 @@
 import { splitKey, joinKey, displayGroupTitle } from "../../store/keys";
 import type { PatternRule } from "../../engine/types";
-import { isCodeGroup, withCodeGroup } from "../../store/code-groups";
+import { isCodeGroup, readCodeGroups, withCodeGroup } from "../../store/code-groups";
 
 export type SnippetMap = Record<string, string>;
 export type GroupKey = string; // '' means Ungrouped
@@ -99,8 +99,17 @@ export function forgetDeletedGroup(settings: GroupSettings, group: string): void
  *
  * `merged`: a group named `newSlug` already existed (the rename joins the two). The in-code switch is then the
  * target's: the renamed group's own switch is dropped instead of spreading to snippets that never opted in (B-168).
+ *
+ * `partial`: some snippets could not move (their name was taken in the target) and stay under `group`, so its
+ * in-code switch stays too; the target gets the switch for the ones that moved (unless `merged`).
  */
-export function renameGroupInSettings(settings: GroupSettings, group: string, newSlug: string, merged = false): void {
+export function renameGroupInSettings(
+    settings: GroupSettings,
+    group: string,
+    newSlug: string,
+    merged = false,
+    partial = false,
+): void {
     if (newSlug === "") {
         forgetDeletedGroup(settings, group);
         return;
@@ -110,7 +119,7 @@ export function renameGroupInSettings(settings: GroupSettings, group: string, ne
         settings.disabledGroups = rest.includes(newSlug) ? rest : rest.concat(newSlug);
     }
     if (isCodeGroup(settings, group)) {
-        const rest = withCodeGroup(settings, group, false);
+        const rest = partial ? readCodeGroups(settings) : withCodeGroup(settings, group, false);
         settings.codeGroups = merged ? rest : withCodeGroup({ codeGroups: rest }, newSlug, true);
     }
     if (!hasPatternRulesIn(settings, group) || settings.patterns === undefined) return;

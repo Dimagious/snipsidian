@@ -904,6 +904,14 @@ describe("SnippetsTab — per-group enable/disable (B-138)", () => {
         expect(plugin.settings.codeGroups).toEqual(["office"]);
     });
 
+    it("[B-168] a partial rename keeps the switch on the source, which still holds the skipped snippets", async () => {
+        // `work/sig` cannot move: `office/sig` is taken. `work/hi` moves.
+        mountWithCode(["work"], { "work/sig": "A", "work/hi": "B", "office/sig": "C" });
+        await renameGroup("Work", "Office");
+        expect(Object.keys(plugin.settings.snippets).sort()).toEqual(["office/hi", "office/sig", "work/sig"]);
+        expect(plugin.settings.codeGroups).toEqual(["work"]);
+    });
+
     it("[B-168] deleting the snippets keeps the switch while pattern rules are filed under the group", async () => {
         mountWithCode(["work"]);
         await deleteGroup("Work");

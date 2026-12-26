@@ -718,6 +718,7 @@ export class PatternsTab {
                 ...(group !== undefined ? { group } : {}),
             };
             const refusal: { text?: string } = {};
+            let leftGroup: string | undefined;
             const ok = await this.write((list) => {
                 if (ed.isNew) {
                     const appended = appendRule(list, rule);
@@ -728,6 +729,8 @@ export class PatternsTab {
                 const existing = list[at];
                 let next: PatternRule[] | null = null;
                 if (existing !== undefined) {
+                    const was: unknown = Reflect.get(existing, "group");
+                    if (typeof was === "string" && was !== "" && was !== group) leftGroup = was;
                     // `existing` is what the row showed: an entry that had no id is off (`withUniqueIds`) and stays
                     // off until the person turns it on. Other fields of the stored rule stay (a newer version's).
                     const enabled = existing.enabled === true;
@@ -742,6 +745,8 @@ export class PatternsTab {
                 if (refusal.text !== undefined) new Notice(refusal.text);
                 return;
             }
+            // B-168: the rule moved out of a group that may now be empty; its in-code switch goes with it.
+            if (leftGroup !== undefined) await this.dropEmptyCodeGroup(leftGroup);
             // The person may have closed or switched the editor while the save ran.
             if (this.editing === ed) this.editing = null;
             this.pendingFocus = { id: rule.id, part: "main" };

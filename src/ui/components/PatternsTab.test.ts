@@ -1016,6 +1016,35 @@ describe("PatternsTab: writes are serialised", () => {
         expect(mock.settings.codeGroups).toEqual(["latex"]);
     });
 
+    it("[B-168] moving the last rule of a rules-only group to another group drops its in-code switch", async () => {
+        const move = async (): Promise<void> => {
+            q(".snipsy-pattern-main", row(0)).click();
+            type(groupInput(), "Other");
+            await settle();
+            await click(saveButton());
+        };
+        mount([rule("a", { group: "latex" })], { codeGroups: ["latex", "keep"] });
+        await move();
+        expect(stored()[0]?.group).toBe("other");
+        expect(mock.settings.codeGroups).toEqual(["keep"]);
+
+        // Another rule, or a snippet, still in the group: the switch stays.
+        mount([rule("a", { group: "latex" }), rule("b", { group: "latex" })], { codeGroups: ["latex"] });
+        await move();
+        expect(mock.settings.codeGroups).toEqual(["latex"]);
+        mount([rule("a", { group: "latex" })], { codeGroups: ["latex"], snippets: { "latex/al": "x" } });
+        await move();
+        expect(mock.settings.codeGroups).toEqual(["latex"]);
+
+        // Emptying the field leaves the group too.
+        mount([rule("a", { group: "latex" })], { codeGroups: ["latex"] });
+        q(".snipsy-pattern-main", row(0)).click();
+        type(groupInput(), "");
+        await settle();
+        await click(saveButton());
+        expect(mock.settings.codeGroups).toEqual([]);
+    });
+
     it("[B-168] a failed in-code switch is put back and logged", async () => {
         mount([rule("a", { group: "typography" })]);
         mock.saveSettings = () => Promise.reject(new Error("disk full"));

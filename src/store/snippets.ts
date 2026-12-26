@@ -49,6 +49,18 @@ export function getCodeDict(settings: SnipSidianSettings): Record<string, string
     return buildDict(settings, (group) => optedIn.has(group) && !disabled.has(group));
 }
 
+/**
+ * B-168: what the editor needs to ask about code and math without building anything: `any` is O(1) (is a group
+ * opted in at all), `build` makes the dictionary only when the caret is in code or math. Reads the settings at call
+ * time, so toggling needs no reload.
+ */
+export function codeDictOf(getSettings: () => SnipSidianSettings): { any(): boolean; build(): Record<string, string> | undefined } {
+    return {
+        any: () => readCodeGroups(getSettings()).length > 0,
+        build: () => getCodeDict(getSettings()),
+    };
+}
+
 function buildDict(settings: SnipSidianSettings, takes: (group: string) => boolean): Record<string, string> {
     // S-008: a trigger named `toString` or `__proto__` is a plain entry, not an inherited member: a null-prototype
     // object and an own-key check, never `out[name] === undefined`.

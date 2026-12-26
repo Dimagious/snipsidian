@@ -151,6 +151,7 @@ describe("app/plugin", () => {
 
         await plugin.onload();
 
+        const anyFn: unknown = expect.any(Function);
         expect(buildExpansionExtension).toHaveBeenCalledWith(
             app,
             expect.any(Function),
@@ -159,7 +160,7 @@ describe("app/plugin", () => {
             expect.any(Function),
             expect.any(Function),
             expect.any(Function),
-            expect.any(Function),
+            expect.objectContaining({ any: anyFn, build: anyFn }),
         );
         expect(baseCalls().registerEditorExtensionCalls).toEqual([[fakeExtension]]);
         // collected by our stubbed Plugin

@@ -311,9 +311,12 @@ function runExpansion(
     const patterns = getPatterns();
     const { closerStepOver = false } = opts;
     // A closer step-over has no literal snippets in code either (see below).
-    const codeDict: CodeDict = () => {
-        const own = opts.codeDict?.();
-        return own && closerStepOver ? {} : own;
+    const codeDict: CodeDict = {
+        any: () => opts.codeDict?.any() === true,
+        build: () => {
+            const own = opts.codeDict?.build();
+            return own && closerStepOver ? {} : own;
+        },
     };
     // The closer is tied to the caret and line of THIS update (read now, before any await): a fallback attempt that
     // re-reads the live caret later must not take a `)` the user typed or clicked next to meanwhile.
