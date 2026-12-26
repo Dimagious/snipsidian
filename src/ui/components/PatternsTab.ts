@@ -26,6 +26,7 @@ import {
 } from "../../core/pattern-list";
 import { STARTER_RULES } from "../../core/pattern-starter";
 import { capTryItLine, replayTryIt, TRY_IT_MAX_LINE } from "../../core/pattern-tryit";
+import { isCodeGroup, withCodeGroup } from "../../store/code-groups";
 import { displayGroupTitle, slugifyGroup, splitKey } from "../../store/keys";
 import { effectivePrefix, expandsOnType } from "../../store/expansion-mode";
 import { getDict } from "../../store/snippets";
@@ -864,6 +865,24 @@ export class PatternsTab {
         this.renderAll();
     }
 
+    /** B-168: the group's snippets and rules expand in code and math too, or stop. Same queue and rollback as muting. */
+    private async setGroupInCode(group: string, on: boolean): Promise<void> {
+        await this.enqueue(async () => {
+            const settings = this.plugin.settings;
+            const previous = settings.codeGroups;
+            const next = withCodeGroup(settings, group, on);
+            settings.codeGroups = next;
+            try {
+                await this.plugin.saveSettings();
+            } catch (err) {
+                if (settings.codeGroups === next) settings.codeGroups = previous;
+                console.error(`[snipsy] failed to change the in-code switch of pattern group "${group}"`, err);
+                new Notice("Failed to save changes");
+            }
+        });
+        this.renderAll();
+    }
+
     private onRowKey(e: KeyboardEvent, row: RowView): void {
         if (e.altKey && e.key === "ArrowUp") {
             e.preventDefault();
@@ -903,6 +922,13 @@ export class PatternsTab {
                     .setTitle(`${muted ? "Turn on" : "Turn off"} group ${displayGroupTitle(group)}`)
                     .setIcon(muted ? "eye" : "eye-off")
                     .onClick(() => void this.setGroupMuted(group, !muted)),
+            );
+            const inCode = isCodeGroup(this.plugin.settings, group);
+            menu.addItem((item) =>
+                item
+                    .setTitle(`${inCode ? "Keep" : "Expand"} group ${displayGroupTitle(group)} ${inCode ? "out of" : "in"} code and math`)
+                    .setIcon("code")
+                    .onClick(() => void this.setGroupInCode(group, !inCode)),
             );
         }
         menu.addItem((item) =>

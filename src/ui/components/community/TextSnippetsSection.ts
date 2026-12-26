@@ -1,4 +1,4 @@
-import { App, Notice } from "obsidian";
+import { App, Notice, Setting } from "obsidian";
 import type SnipSidianPlugin from "../../../main";
 import {
   TEXT_SNIPPETS_GROUP_SLUG,
@@ -8,7 +8,8 @@ import {
 } from "../../../packages/text-snippets";
 import { PackagePreviewModal } from "../Modals";
 import { countAppliedChanges, planGroupedImport } from "../../../core/install-plan";
-import { commitSnippets } from "../../../core/commit-snippets";
+import { commitSnippetsAndCodeGroups } from "../../../core/commit-snippets";
+import { isCodeGroup, withCodeGroup } from "../../../store/code-groups";
 import { renderSettingGroup } from "../../utils/setting-group";
 import { sanitizeForNotice } from "../../../shared/notice-text";
 
@@ -190,11 +191,20 @@ export class TextSnippetsSection {
       "Import from Text Snippets",
       plan.diff,
     );
+    // B-168: Text Snippets expanded everywhere, Snipsy stays quiet in code and
+    // math unless the group opts in. Offered here, where the difference would
+    // first be felt; it shows (and keeps) what the group already has.
+    let inCode = isCodeGroup(this.plugin.settings, GROUP_SLUG);
     modal.onConfirm = async (resolved) => {
       // The modal only logs a rejected onConfirm, so surface it here.
       try {
         // B-181: rolls the in-memory map back if the save rejects.
-        await commitSnippets(this.plugin.settings, resolved, () => this.plugin.saveSettings());
+        await commitSnippetsAndCodeGroups(
+          this.plugin.settings,
+          resolved,
+          withCodeGroup(this.plugin.settings, GROUP_SLUG, inCode),
+          () => this.plugin.saveSettings(),
+        );
         this.report(statusEl, countAppliedChanges(plan.diff, resolved), parsedCount, parsed);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
@@ -202,6 +212,15 @@ export class TextSnippetsSection {
       }
     };
     modal.open();
+    const codeSetting = new Setting(modal.contentEl)
+      .setName("Expand in code and math")
+      .setDesc("These snippets also expand inside fenced code, inline code and math. You can change it later with the code button of the group.")
+      .addToggle((t) => {
+        t.setValue(inCode).onChange((value) => {
+          inCode = value;
+        });
+      });
+    modal.contentEl.insertBefore(codeSetting.settingEl, modal.contentEl.querySelector(".modal-button-container"));
     // Skipped records and warnings are visible BEFORE the user applies
     // (same injection as the Espanso flow).
     if (hasReport(parsed)) {

@@ -159,6 +159,7 @@ describe("app/plugin", () => {
             expect.any(Function),
             expect.any(Function),
             expect.any(Function),
+            expect.any(Function),
         );
         expect(baseCalls().registerEditorExtensionCalls).toEqual([[fakeExtension]]);
         // collected by our stubbed Plugin

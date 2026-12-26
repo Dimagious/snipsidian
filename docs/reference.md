@@ -5,13 +5,34 @@ Everything the [README](../README.md) leaves out: exact rules, edge cases, every
 ## Where triggers stay quiet
 
 - **It reads markdown.** A trigger inside a fenced code block, inline code, math (`$…$`, `$$…$$`) or YAML
-  frontmatter stays as you typed it. So does a trigger in the middle of a word.
+  frontmatter stays as you typed it, unless its group is allowed to
+  [expand in code and math](#expand-in-code-and-math) (frontmatter: never). So does a trigger in the middle of a word.
   A `$` directly followed by a letter or symbol opens math (prices like `$5` don't) until the closing `$` on that line, or to the end of the line
   if there is none, so triggers don't expand there (`$HOME` in prose stops expansion for the rest of that
   line); write `\$` for a literal dollar.
 - **Only your typing fires it.** Pasting text that ends in `todo `, undo, redo, drag and
   drop, another plugin's edit, IME composition for Chinese, Japanese or Korean: none of these
   expand anything.
+
+### Expand in code and math
+
+A group can opt out of that silence: the code button on its header on the Snippets page (or **Expand
+group ... in code and math** in a rule's menu on the Patterns page) lets its snippets and pattern rules
+expand in fenced code, inline code and math as well. The group shows an **In code** flair while it is on.
+Good for LaTeX shortcuts, code templates and YAML in a code block; keep everyday words in a group
+that is off, so `now` in a script stays `now`.
+
+- It is off for every group until you turn it on, and the rest of your groups stay quiet there. When two
+  groups hold the same trigger, only the one that opted in counts inside code.
+- YAML frontmatter stays quiet for every group.
+- In inline code and math the opening backtick or `$` starts a word, so `` `sig `` and `$al` expand
+  right after it. In a fenced block `$` is ordinary text: `$name` does not fire the trigger `name`.
+- Placeholders, `$|` and [fields](#fields-tab-stops) work as in prose. For a literal `$1` (a shell script)
+  write `\$1` in the snippet.
+- Enter after a trigger on an indented line does not expand it; a space, punctuation or Tab
+  (with **Expand on Tab**) does.
+- The switch follows the group when you rename it. Like the Off switch, it is a setting of this vault and
+  is not part of the JSON backup. A group without a name (Ungrouped) has no switch.
 
 ## Commands and settings
 
@@ -284,7 +305,8 @@ modes, and the restored text does not expand again.
 
 ### Where patterns stay quiet
 
-The same places as a trigger: fenced code, inline code, math and frontmatter, and anything that
+The same places as a trigger: fenced code, inline code and math (unless the rule's group
+[expands there](#expand-in-code-and-math)), frontmatter, and anything that
 is not your own typing (paste, undo, drag and drop, another plugin's edit, IME composition).
 Rules in a muted [group](#groups-and-the-typography-set) are skipped.
 
@@ -503,7 +525,9 @@ hand-added triggers, and a trigger inside unspaced CJK text does not fire (`今�
 typed after it, when the caret is at the end of the line or before one of Snipsy's separators; it
 follows the same start rule. If you changed the word delimiters in Text Snippets, the import says so.
 Snipsy expands these automatically as you type (Text Snippets waited for Tab), so disable the group
-or turn on prefix mode if a trigger fires too often.
+or turn on prefix mode if a trigger fires too often. Text Snippets also expanded inside code and math; the
+preview has a switch for that, **Expand in code and math**, off unless you turn it on
+([what it does](#expand-in-code-and-math)). Frontmatter stays quiet either way.
 
 ### Backup
 
@@ -541,8 +565,9 @@ the install preview shows it when a third-party pack does.
 <details>
 <summary>Will it fire inside my code blocks?</summary>
 
-No. Fenced code, inline code and YAML frontmatter are left alone, and so is a trigger that
-is part of a longer word.
+Not unless you ask for it. Fenced code, inline code, math and YAML frontmatter are left alone, and so is a
+trigger that is part of a longer word. A group can be allowed to
+[expand in code and math](#expand-in-code-and-math).
 
 </details>
 

@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The dev kit is `obsidian-plugin-dev-kit` 0.7.0 (was 0.6.0), with the workflow pins moved by `opdk kit upgrade`. The release `main.js` is now wrapped at about 1000 characters per line (same code, about 0.1% larger), so this release's `main.js` differs from the last one in line breaks. `opdk build` now also loads `main.js` as a phone would and rejects a dynamic `import()` of a Node builtin; this plugin passes both.
+- **A group can expand in code and math** (B-168). Snipsy stays quiet inside fenced code, inline code and math, and still does by default. The new code button on a group's header (Snippets page; the rule menu on the Patterns page) lets that group's snippets and pattern rules expand there too: as you type, on Tab and with "Expand trigger at cursor". The group then shows an "In code" flair. Right after the backtick or `$` that opens inline code or math a trigger counts as a new word (`` `sig ``, `$al`). Placeholders, the cursor and fields work as anywhere else. YAML frontmatter stays quiet for every group. Renaming a group keeps the switch and deleting it drops it, as with the Off switch. The Text Snippets import offers the switch in its preview, because that plugin expanded everywhere. Stored as `codeGroups` in `data.json`; an older Snipsy ignores it and stays quiet in code. Not covered yet: Enter after a trigger on an indented code line does not expand (B-271); a space, punctuation or Tab does.
 
 ## [1.11.0] - 2026-11-20
 

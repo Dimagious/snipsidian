@@ -1,6 +1,6 @@
 // src/app/field-commands.ts
 import type { App, Editor } from "obsidian";
-import { tryExpandAtCursor, type CursorExpansion, type ExpansionResult } from "../adapters/obsidian-editor";
+import { tryExpandAtCursor, type CodeDict, type CursorExpansion, type ExpansionResult } from "../adapters/obsidian-editor";
 import { readClipboardSafe } from "../adapters/clipboard";
 import { clock } from "../adapters/clock";
 import type { Dict } from "../engine/types";
@@ -34,7 +34,7 @@ export async function expandTriggerAtCursor(
     getPrefix: () => string | undefined,
     /** ADR-0008: separator-mode pattern rules are tried too (also on Tab); never an auto-pair closer. */
     getPatterns: () => CompiledPatterns = () => NO_PATTERNS,
-    options: { manual?: boolean; prepared?: CursorExpansion } = {},
+    options: { manual?: boolean; prepared?: CursorExpansion; /** B-168: snippets for code and math. */ codeDict?: CodeDict } = {},
 ): Promise<ExpansionResult | undefined> {
     const file = app.workspace.activeEditor?.file;
     const filename = file?.name;
@@ -45,6 +45,7 @@ export async function expandTriggerAtCursor(
         readClipboard: readClipboardSafe,
         prefix: getPrefix(),
         patterns: getPatterns().rules,
+        codeDict: options.codeDict,
         manual: options.manual,
         prepared: options.prepared,
     });

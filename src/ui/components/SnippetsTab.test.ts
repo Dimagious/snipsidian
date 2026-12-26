@@ -837,6 +837,66 @@ describe("SnippetsTab — per-group enable/disable (B-138)", () => {
         await flush();
     }
 
+    // B-168: the button that lets a group expand in code and math.
+    function mountWithCode(codeGroups: string[] | undefined, snippets: Record<string, string> = { "work/sig": "Best", loose: "x" }): void {
+        const mockPlugin = makeMockPlugin({ settings: { snippets, codeGroups, patterns: structuredClone(PATTERNS) } });
+        plugin = mockPlugin as unknown as SnipSidianPlugin;
+        saves = mockPlugin._saveCalls;
+        app = mockPlugin.app as unknown as App;
+        new SnippetsTab(app, plugin).render(root);
+    }
+    const codeButton = (title: string): HTMLButtonElement | null =>
+        groupHeaderFor(title).querySelector<HTMLButtonElement>(".snipsy-group-code-toggle");
+
+    it("[B-168] the code button switches the group on and off, saves, and shows the state", async () => {
+        mountWithCode(undefined);
+        expect(codeButton("Work")?.getAttribute("aria-label")).toBe("Expand group Work in code and math");
+        expect(codeButton("Work")?.getAttribute("aria-pressed")).toBe("false");
+        expect(groupHeaderFor("Work").querySelector(".group-code-flair")).toBeNull();
+
+        codeButton("Work")?.click();
+        await flush();
+        expect(plugin.settings.codeGroups).toEqual(["work"]);
+        expect(saves.length).toBe(1);
+        expect(codeButton("Work")?.getAttribute("aria-pressed")).toBe("true");
+        expect(groupHeaderFor("Work").querySelector(".group-code-flair")?.textContent).toBe("In code");
+
+        codeButton("Work")?.click();
+        await flush();
+        expect(plugin.settings.codeGroups).toEqual([]);
+        expect(codeButton("Work")?.getAttribute("aria-pressed")).toBe("false");
+    });
+
+    it("[B-168] Ungrouped has no code button", () => {
+        mountWithCode([]);
+        expect(codeButton("Ungrouped")).toBeNull();
+    });
+
+    it("[B-168] a failed save puts the switch back", async () => {
+        mountWithCode(["other"]);
+        plugin.saveSettings = () => Promise.reject(new Error("disk full"));
+        codeButton("Work")?.click();
+        await flush();
+        expect(plugin.settings.codeGroups).toEqual(["other"]);
+        expect(codeButton("Work")?.getAttribute("aria-pressed")).toBe("false");
+    });
+
+    it("[B-168] the switch follows a rename and is forgotten with the group", async () => {
+        mountWithCode(["work"]);
+        await renameGroup("Work", "Office");
+        expect(plugin.settings.codeGroups).toEqual(["office"]);
+
+        mountWithCode(["other"], { "other/sig": "Best" });
+        await deleteGroup("Other");
+        expect(plugin.settings.codeGroups).toEqual([]);
+    });
+
+    it("[B-168] deleting the snippets keeps the switch while pattern rules are filed under the group", async () => {
+        mountWithCode(["work"]);
+        await deleteGroup("Work");
+        expect(plugin.settings.codeGroups).toEqual(["work"]);
+    });
+
     it("[B-265] deleting a disabled snippet group keeps its slug off while pattern rules are filed under it", async () => {
         mountWithPatterns({ "work/sig": "Best" }, ["work"]);
         await deleteGroup("Work");

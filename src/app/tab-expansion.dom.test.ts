@@ -64,6 +64,8 @@ interface Opts {
     patterns?: Array<Partial<PatternRule> & { source: string; replacement: string }>;
     /** An already compiled set (to read its rule health afterwards), instead of `patterns`. */
     compiled?: () => CompiledPatterns;
+    /** B-168: the snippets of the groups that opted in to code. */
+    codeDict?: () => Record<string, string> | undefined;
     /** "Expand while typing" (default off here: only Tab is under test). */
     onType?: boolean;
 }
@@ -95,6 +97,7 @@ function mount(doc: string, anchor: number, head = anchor, opts: Opts = {}): Edi
                     compiled,
                     () => opts.onType ?? false, // typing does not expand unless a test asks: only Tab is under test
                     () => opts.onTab ?? true,
+                    opts.codeDict,
                 ),
             ],
         }),
@@ -140,6 +143,22 @@ describe("Tab through a real EditorView (B-255)", () => {
     it("is not consumed for a trigger inside inline code (guards still apply)", () => {
         const view = mount("`brb", 4);
         expect(pressTab(view)).toBe(false);
+    });
+
+    it("[B-168] is consumed in inline code when the trigger's group opted in, and only then", async () => {
+        const codeDict = () => ({ brb: "BRB" });
+        const view = mount("`brb`", 4, 4, { codeDict });
+        expect(pressTab(view)).toBe(true);
+        await vi.waitFor(() => expect(view.state.doc.toString()).toBe("`BRB`"));
+        expect(pressTab(mount("`lnk`", 4, 4, { codeDict }))).toBe(false);
+    });
+
+    it("[B-168] takes a selected trigger in inline code, whichever way it was selected", async () => {
+        for (const [anchor, head] of [[1, 4], [4, 1]] as const) {
+            const view = mount("`brb`", anchor, head, { codeDict: () => ({ brb: "BRB" }) });
+            expect(pressTab(view)).toBe(true);
+            await vi.waitFor(() => expect(view.state.doc.toString()).toBe("`BRB`"));
+        }
     });
 
     it("takes a selected trigger", async () => {
@@ -306,6 +325,17 @@ describe("typing through the built extension honours Expand while typing (B-255)
         const view = mount("brb", 3, 3, { onType: true });
         typeSpace(view);
         await vi.waitFor(() => expect(view.state.doc.toString()).toBe("be right back "));
+    });
+
+    it("[B-168] in a fenced block a typed space expands only what opted in", async () => {
+        const codeDict = () => ({ brb: "BRB" });
+        const on = mount("```\nbrb", 7, 7, { onType: true, codeDict });
+        typeSpace(on);
+        await vi.waitFor(() => expect(on.state.doc.toString()).toBe("```\nBRB "));
+        const off = mount("```\nbrb", 7, 7, { onType: true });
+        typeSpace(off);
+        await new Promise((r) => setTimeout(r, 20));
+        expect(off.state.doc.toString()).toBe("```\nbrb ");
     });
 
     it("with typing off the same keystroke expands nothing (the setting reaches the composition-retry plugin)", async () => {

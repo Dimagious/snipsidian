@@ -1,4 +1,5 @@
 import type { SnipSidianSettings, SnippetItem } from "../types";
+import { readCodeGroups } from "./code-groups";
 import { splitKey } from "./keys";
 
 /**
@@ -30,12 +31,29 @@ import { splitKey } from "./keys";
  * in `disabledGroups` in practice).
  */
 export function getDict(settings: SnipSidianSettings): Record<string, string> {
-    const src = settings.snippets || {};
     const disabled = new Set(settings.disabledGroups ?? []);
+    return buildDict(settings, (group) => !disabled.has(group));
+}
+
+/**
+ * B-168: the dictionary for a caret inside code or math: only the groups that
+ * opted in (`settings.codeGroups`) and are not muted. `undefined` = no group
+ * opted in, so there is nothing to look up there (and nothing extra to do).
+ * Same collision policy as {@link getDict}, among those groups only: a trigger
+ * whose winner did not opt in falls through to a group that did.
+ */
+export function getCodeDict(settings: SnipSidianSettings): Record<string, string> | undefined {
+    const optedIn = new Set(readCodeGroups(settings));
+    if (optedIn.size === 0) return undefined;
+    const disabled = new Set(settings.disabledGroups ?? []);
+    return buildDict(settings, (group) => optedIn.has(group) && !disabled.has(group));
+}
+
+function buildDict(settings: SnipSidianSettings, takes: (group: string) => boolean): Record<string, string> {
     const out: Record<string, string> = {};
-    for (const [fullKey, val] of Object.entries(src).sort(([a], [b]) => a.localeCompare(b))) {
-        const { group, name } = splitKey(fullKey);
-        if (disabled.has(group)) continue;
+    const entries = Object.entries(settings.snippets || {}).filter(([fullKey]) => takes(splitKey(fullKey).group));
+    for (const [fullKey, val] of entries.sort(([a], [b]) => a.localeCompare(b))) {
+        const { name } = splitKey(fullKey);
         if (out[name] === undefined) {
             out[name] = val;
         }

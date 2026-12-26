@@ -2,7 +2,7 @@
 import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { MapMode, Transaction, type Extension, type Text } from "@codemirror/state";
 import type { App } from "obsidian";
-import { canExpandAtCursor, tryExpandAtSeparator, tryExpandInstant } from "../adapters/obsidian-editor";
+import { canExpandAtCursor, tryExpandAtSeparator, tryExpandInstant, type CodeDict } from "../adapters/obsidian-editor";
 import { expandTriggerAtCursor } from "./field-commands";
 import { buildExpansionMarkExtension, markExpansion } from "./expansion-mark";
 import { buildFieldSessionExtension, startFieldSession } from "../adapters/field-session";
@@ -64,6 +64,8 @@ export function handleViewUpdate(
     /** B-255: "Expand while typing" setting, resolved at call time
      *  (default on). Off = typing never expands (Tab / command only). */
     getOnType: () => boolean = () => true,
+    /** B-168: the snippets of the groups that opted in to code and math, resolved only when the caret is there. */
+    codeDict?: CodeDict,
 ): UpdateOutcome {
     // B-255: manual mode. Typing never expands, patterns included (the caret
     // step over a closer is typing too). Also keeps the composition retry
@@ -78,7 +80,7 @@ export function handleViewUpdate(
     // update can never be a typing event anyway. The one exception is the
     // caret stepping over an auto-inserted closer (typing `)` after `(c`).
     if (!update.docChanged) {
-        return handleSelectionOnly(app, getSnippets, update, getPrefix, getHighlight, getPatterns, pairs);
+        return handleSelectionOnly(app, getSnippets, update, getPrefix, getHighlight, getPatterns, pairs, codeDict);
     }
 
     // Obsidian can have multiple CM6 `EditorView` instances alive at
@@ -105,6 +107,7 @@ export function handleViewUpdate(
     runExpansion(update.view, app, getSnippets, getPrefix, getHighlight, getPatterns, typing.instant, {
         pairCloser: typing.pairCloser,
         listContinuation: findListContinuation(update),
+        codeDict,
     });
     return "expanded";
 }
@@ -172,6 +175,7 @@ function handleSelectionOnly(
     getHighlight: () => boolean,
     getPatterns: () => CompiledPatterns,
     pairs: PairedCloserTracker | undefined,
+    codeDict: CodeDict | undefined,
 ): UpdateOutcome {
     // Nothing is inspected unless a closer is being tracked (so an instant rule exists, and a pair was just typed).
     if (pairs === undefined || !pairs.tracked) return "ignored";
@@ -194,7 +198,10 @@ function handleSelectionOnly(
     pairs.clear(); // consumed, or the caret went somewhere else
     if (!stepOver || !getPatterns().hasInstant) return "ignored";
     if (!update.view.hasFocus || update.view.composing) return "ignored";
-    runExpansion(update.view, app, getSnippets, getPrefix, getHighlight, getPatterns, true, { closerStepOver: true });
+    runExpansion(update.view, app, getSnippets, getPrefix, getHighlight, getPatterns, true, {
+        closerStepOver: true,
+        codeDict,
+    });
     return "expanded";
 }
 
@@ -282,6 +289,8 @@ function runExpansion(
         pairCloser?: string;
         /** B-246: Enter in a list item continued the list; the text it inserted (`"\n- "`). */
         listContinuation?: string;
+        /** B-168: the snippets for code and math. */
+        codeDict?: CodeDict;
     } = {},
 ): void {
     const fileInfo = app.workspace.activeEditor;
@@ -301,6 +310,11 @@ function runExpansion(
     // uncaught rejection there risks breaking other view plugins.
     const patterns = getPatterns();
     const { closerStepOver = false } = opts;
+    // A closer step-over has no literal snippets in code either (see below).
+    const codeDict: CodeDict = () => {
+        const own = opts.codeDict?.();
+        return own && closerStepOver ? {} : own;
+    };
     // The closer is tied to the caret and line of THIS update (read now, before any await): a fallback attempt that
     // re-reads the live caret later must not take a `)` the user typed or clicked next to meanwhile.
     const caret = opts.pairCloser === undefined ? undefined : editor.getCursor();
@@ -308,7 +322,7 @@ function runExpansion(
         opts.pairCloser === undefined || caret === undefined
             ? undefined
             : { closer: opts.pairCloser, caret, lineText: editor.getLine(caret.line) ?? "" };
-    const deps = { filename, basename, now: clock.now(), readClipboard: readClipboardSafe, pairCloser };
+    const deps = { filename, basename, now: clock.now(), readClipboard: readClipboardSafe, pairCloser, codeDict };
     // Literal triggers first, then the pattern rules strictly top to bottom
     // whatever their mode (ADR-0008, one order): on a typed separator that is
     // all inside `tryExpandAtSeparator` (a separator rule reads the line before
@@ -388,6 +402,7 @@ export class CompositionRetry {
         private readonly getHighlight: () => boolean = () => false,
         private readonly getPatterns: () => CompiledPatterns = () => NO_PATTERNS,
         private readonly getOnType: () => boolean = () => true,
+        private readonly codeDict?: CodeDict,
     ) {}
 
     /** Fed from the update listener (not a plugin `update()`, which
@@ -407,6 +422,7 @@ export class CompositionRetry {
                 this.getPatterns,
                 this.pairs,
                 this.getOnType,
+                this.codeDict,
             );
             return;
         }
@@ -419,6 +435,7 @@ export class CompositionRetry {
             this.getPatterns,
             this.pairs,
             this.getOnType,
+            this.codeDict,
         );
         this.pending = outcome === "deferred" && insertsText(update);
         if (this.pending) {
@@ -481,7 +498,7 @@ export class CompositionRetry {
             this.getHighlight,
             this.getPatterns,
             this.instant,
-            { listContinuation: this.listContinuation },
+            { listContinuation: this.listContinuation, codeDict: this.codeDict },
         );
     }
 
@@ -516,9 +533,11 @@ export function buildExpansionExtension(
     getOnType: () => boolean = () => true,
     /** B-255: "Expand on Tab" (default off). */
     getOnTab: () => boolean = () => false,
+    /** B-168: the snippets of the groups that opted in to code and math. */
+    codeDict?: CodeDict,
 ): Extension {
     const retry = ViewPlugin.define(
-        (view) => new CompositionRetry(view, app, getSnippets, getPrefix, getHighlight, getPatterns, getOnType),
+        (view) => new CompositionRetry(view, app, getSnippets, getPrefix, getHighlight, getPatterns, getOnType, codeDict),
         {
             eventHandlers: {
                 compositionend(this: CompositionRetry) {
@@ -532,12 +551,12 @@ export function buildExpansionExtension(
         EditorView.updateListener.of((update) => {
             const state = update.view.plugin(retry);
             if (state) state.record(update);
-            else handleViewUpdate(app, getSnippets, update, getPrefix, getHighlight, getPatterns, undefined, getOnType);
+            else handleViewUpdate(app, getSnippets, update, getPrefix, getHighlight, getPatterns, undefined, getOnType, codeDict);
         }),
         buildExpansionMarkExtension(getHighlight),
         // B-255: the one Tab keymap lives in the field-session extension
         // (a session keeps Tab first); this is its "no session" fallback.
-        buildFieldSessionExtension((view) => handleTab(view, app, getSnippets, getPrefix, getOnTab, getHighlight, getPatterns)),
+        buildFieldSessionExtension((view) => handleTab(view, app, getSnippets, getPrefix, getOnTab, getHighlight, getPatterns, codeDict)),
     ];
 }
 
@@ -557,6 +576,7 @@ export function handleTab(
     getHighlight: () => boolean = () => false,
     /** ADR-0008: pattern rules count like a literal trigger; Tab never takes an auto-pair closer. */
     getPatterns: () => CompiledPatterns = () => NO_PATTERNS,
+    codeDict?: CodeDict,
 ): boolean {
     if (!getOnTab() || view.composing || view.state.readOnly) return false;
     const editor = app.workspace.activeEditor?.editor;
@@ -564,7 +584,7 @@ export function handleTab(
     if (!editor || editor.cm !== view) return false;
     const dict = getSnippets();
     const patterns = getPatterns();
-    const found = canExpandAtCursor(editor, dict, getPrefix(), patterns.rules);
+    const found = canExpandAtCursor(editor, dict, getPrefix(), patterns.rules, codeDict);
     if (!found) return false;
     // The check's hit goes on to the expansion: the rules run once per Tab, and a rule the first run switched off
     // or cut by the time budget cannot make the second one find nothing (Tab taken, nothing done).

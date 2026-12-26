@@ -69,6 +69,14 @@ export interface SnipSidianSettings {
      */
     disabledGroups?: string[];
     /**
+     * B-168: groups whose snippets and pattern rules also expand inside fenced
+     * code, inline code and math. Absent or empty = none (the default: Snipsy
+     * stays quiet there). YAML frontmatter stays quiet for every group. A group
+     * that is in `disabledGroups` too stays off everywhere. Read it through
+     * `store/code-groups.ts`.
+     */
+    codeGroups?: string[];
+    /**
      * B-217: ids of the shipped-default upgrades already looked at (`table@1.11.0`), see
      * `src/core/defaults-upgrade.ts`. An id in here is never run again, so a value the user sets back is kept.
      */

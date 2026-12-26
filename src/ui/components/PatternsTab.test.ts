@@ -984,6 +984,28 @@ describe("PatternsTab: writes are serialised", () => {
         expect(stored().map((r) => r.enabled)).toEqual([false, false]);
     });
 
+    it("[B-168] the row menu lets the group expand in code and math, and stops it", async () => {
+        mount([rule("a", { group: "typography" })]);
+        q(".snipsy-pattern-menu", row(0)).click();
+        menuItem("Expand group Typography in code and math")();
+        await settle();
+        expect(mock.settings.codeGroups).toEqual(["typography"]);
+        q(".snipsy-pattern-menu", row(0)).click();
+        menuItem("Keep group Typography out of code and math")();
+        await settle();
+        expect(mock.settings.codeGroups).toEqual([]);
+    });
+
+    it("[B-168] a failed in-code switch is put back and logged", async () => {
+        mount([rule("a", { group: "typography" })]);
+        mock.saveSettings = () => Promise.reject(new Error("disk full"));
+        q(".snipsy-pattern-menu", row(0)).click();
+        menuItem("Expand group Typography in code and math")();
+        await settle();
+        expect(mock.settings.codeGroups ?? []).toEqual([]);
+        expect(console.error).toHaveBeenCalledWith(expect.stringContaining('"typography"'), expect.any(Error));
+    });
+
     it("a failed group switch is put back and logged with the group", async () => {
         mount([rule("a", { group: "typography" })]);
         mock.saveSettings = () => Promise.reject(new Error("disk full"));

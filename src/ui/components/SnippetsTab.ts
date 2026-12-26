@@ -1,5 +1,6 @@
 import { App, Notice, ToggleComponent, setIcon } from "obsidian";
 import type SnipSidianPlugin from "../../main";
+import { isCodeGroup, withCodeGroup } from "../../store/code-groups";
 import { splitKey, slugifyGroup } from "../../store/keys";
 import { forgetDeletedGroup, GroupManager, renameGroupInSettings } from "../utils/group-utils";
 import { UIStateManager } from "../utils/ui-state";
@@ -508,6 +509,12 @@ export class SnippetsTab {
         if (isDisabled) {
             header.createSpan({ text: "Off", cls: "group-off-flair" });
         }
+        // B-168: the same for a group that also expands in code and math: the
+        // button that switches it is hover-revealed, the state is not.
+        const inCode = group !== "" && isCodeGroup(this.plugin.settings, group);
+        if (inCode) {
+            header.createSpan({ text: "In code", cls: "group-off-flair group-code-flair" });
+        }
 
         // F5a: the mute toggle is its own wrapper, NOT inside
         // `.group-actions` — it stays visible on hover-capable devices
@@ -552,6 +559,25 @@ export class SnippetsTab {
         }
 
         const actions = header.createDiv({ cls: "group-actions" });
+
+        // B-168: per-group opt-in, off by default. A button, not a second
+        // switch next to the mute toggle (two alike controls side by side read
+        // as one). Ungrouped has none: there is no slug to record.
+        if (group !== "") {
+            const codeBtn = actions.createEl("button", {
+                cls: `snippet-icon-action snipsy-group-code-toggle${inCode ? " is-active" : ""}`,
+                attr: {
+                    type: "button",
+                    "aria-label": `Expand group ${title} in code and math`,
+                    "aria-pressed": inCode ? "true" : "false",
+                },
+            });
+            setIcon(codeBtn, "code");
+            codeBtn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                void this.setGroupInCode(group, !inCode);
+            });
+        }
 
         const renameBtn = actions.createEl("button", {
             cls: "snippet-icon-action",
@@ -825,6 +851,22 @@ export class SnippetsTab {
             // the in-memory `disabledGroups` change above (which stands
             // even though the save failed) so the UI doesn't show a
             // checkbox state that disagrees with the row styling.
+            this.renderList();
+        }
+    }
+
+    /** B-168: lets a group expand inside code and math, or stops it. A failed save is put back. */
+    private async setGroupInCode(group: string, on: boolean) {
+        const settings = this.plugin.settings;
+        const previous = settings.codeGroups;
+        const next = withCodeGroup(settings, group, on);
+        settings.codeGroups = next;
+        try {
+            await this.plugin.saveSettings();
+        } catch {
+            if (settings.codeGroups === next) settings.codeGroups = previous;
+            new Notice("Failed to save changes");
+        } finally {
             this.renderList();
         }
     }

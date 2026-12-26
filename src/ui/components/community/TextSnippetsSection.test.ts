@@ -123,6 +123,58 @@ describe("TextSnippetsSection", () => {
         expect(noticeCalls).toContain('Imported 2 snippets into "text-snippets"');
     });
 
+    // B-168: Text Snippets expanded in code and math too.
+    const codeSwitch = (): HTMLInputElement => {
+        const setting = Array.from(document.body.querySelectorAll(".modal-content .setting-item")).find(
+            (el) => el.querySelector(".setting-item-name")?.textContent === "Expand in code and math",
+        );
+        const input = setting?.querySelector("input");
+        if (!input) throw new Error("The in-code switch is not in the preview");
+        return input;
+    };
+    const flip = (on: boolean): void => {
+        const input = codeSwitch();
+        input.checked = on;
+        input.dispatchEvent(new Event("change"));
+    };
+
+    it("[B-168] the preview offers the in-code switch, off, and leaves the group quiet unless it is turned on", async () => {
+        files.set(SOURCE, JSON.stringify({ snippets_file: "brb : be right back" }));
+        await clickAndSettle(mount());
+        expect(codeSwitch().checked).toBe(false);
+        // It sits above the buttons, not under them.
+        expect(document.body.querySelector(".modal-content")?.lastElementChild?.className).toBe("modal-button-container");
+        await apply();
+        expect(plugin.settings.codeGroups ?? []).toEqual([]);
+    });
+
+    it("[B-168] turned on, the group opts in with the same save; a second import shows it on", async () => {
+        plugin.settings.codeGroups = ["latex"];
+        files.set(SOURCE, JSON.stringify({ snippets_file: "brb : be right back" }));
+        const btn = mount();
+        await clickAndSettle(btn);
+        flip(true);
+        await apply();
+        expect(plugin.settings.codeGroups).toEqual(["latex", "text-snippets"]);
+        expect(plugin.settings.snippets["text-snippets/brb"]).toBe("be right back");
+
+        document.body.querySelectorAll(".modal").forEach((el) => el.remove());
+        document.body.querySelectorAll(".modal-content").forEach((el) => el.remove());
+        noticeCalls.length = 0;
+        await clickAndSettle(btn);
+        expect(codeSwitch().checked).toBe(true);
+    });
+
+    it("[B-168] a failed save puts the switch back along with the snippets", async () => {
+        files.set(SOURCE, JSON.stringify({ snippets_file: "brb : be right back" }));
+        await clickAndSettle(mount());
+        flip(true);
+        plugin.saveSettings = () => Promise.reject(new Error("disk full"));
+        await apply();
+        expect(plugin.settings.codeGroups ?? []).toEqual([]);
+        expect(plugin.settings.snippets["text-snippets/brb"]).toBeUndefined();
+    });
+
     it("reports skipped records and warnings in the success Notice", async () => {
         files.set(
             SOURCE,
