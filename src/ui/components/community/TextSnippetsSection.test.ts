@@ -419,14 +419,16 @@ describe("TextSnippetsSection: Unicode triggers", () => {
         expect(findTrigger(expandInput("прив", ":"), dict)).toBeNull();
     });
 
-    it("skips an emoji trigger (named) while importing the Cyrillic one", async () => {
-        files.set(SOURCE, JSON.stringify({ snippets_file: "прив : Привет!\nx\u{1F600} : smile" }));
+    it("skips a lone # (named) while importing @, # and emoji triggers", async () => {
+        files.set(SOURCE, JSON.stringify({ snippets_file: "@me : Dmitriy\n#t : todo\n\u{1F600} : smile\n# : x" }));
         await clickAndSettle(mount());
         const info = document.body.querySelector(".modal-content .snipsy-espanso-skip-status");
         expect(info?.textContent).toContain("1 skipped");
-        expect(info?.textContent).toContain("letters of any language");
+        expect(info?.textContent).toContain("Markdown headings");
         await apply();
-        expect(Object.keys(plugin.settings.snippets)).toEqual(["text-snippets/прив"]);
+        expect(Object.keys(plugin.settings.snippets).sort()).toEqual(
+            ["text-snippets/#t", "text-snippets/@me", "text-snippets/\u{1F600}"].sort(),
+        );
     });
 
     it("shows the word-separator note in the preview and the Notice", async () => {

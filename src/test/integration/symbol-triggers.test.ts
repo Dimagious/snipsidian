@@ -5,6 +5,8 @@ import type { Dict } from "../../engine/types";
 import { asEditor, makeMockEditor } from "../factories/editor";
 import { espansoYamlToSnippets } from "../../packages/espanso";
 import { convertSnippetsToObject } from "../../services/community-api";
+import { textSnippetsDataToSnippets } from "../../packages/text-snippets";
+import { filterImportKeys } from "../../services/import-diff";
 import { validatePackageForInstall } from "../../services/package-validator";
 
 /**
@@ -70,6 +72,55 @@ describe("symbol triggers (B-171)", () => {
     it("inherited Object.prototype keys still never match (S-008)", async () => {
         expect(await run("a constructor ", dict)).toBe("a constructor ");
         expect(await run("a __proto__ ", dict)).toBe("a __proto__ ");
+    });
+});
+
+describe("triggers imported from Text Snippets: @ # % and emoji", () => {
+    const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+    const source: Dict = {
+        "@me": "Dmitriy", "#t": "- [ ]", "50%": "half", "\u{1F600}": "smile", "\u2764\uFE0F": "love",
+        [family]: "family", "\u{1F1F7}\u{1F1F8}": "Serbia", t: "plain",
+    };
+    const { snippets: dict, skipped } = textSnippetsDataToSnippets(
+        JSON.stringify({ snippets_file: Object.entries(source).map(([t, r]) => `${t} : ${r}`).join("\n") }),
+    );
+
+    it("imports every one of them", () => {
+        expect(skipped).toEqual([]);
+        expect(dict).toEqual(source);
+    });
+    it.each(Object.entries(source))("%s and a space expands to %s", async (trigger, replacement) => {
+        expect(await run(`a ${trigger} `, dict)).toBe(`a ${replacement} `);
+        expect(await run(`${trigger}.`, dict)).toBe(`${replacement}.`);
+    });
+    it("stays word-bound: 150%, a@me, ##t, a longer tag and an email are left alone", async () => {
+        for (const text of ["150% ", "a@me ", "##t ", "#todo ", "x\u{1F600} ", "bob@me "]) {
+            expect(await run(text, dict), text).toBe(text);
+        }
+    });
+    it("does not expand in code or math", async () => {
+        expect(await run("`a @me ", dict)).toBe("`a @me ");
+        expect(await run("```\n#t ", dict)).toBe("```\n#t ");
+        expect(await run("$a 50% ", dict)).toBe("$a 50% ");
+    });
+    it("an unpaired backtick opens inline code and nothing expands, so the import skips backtick triggers", async () => {
+        expect(await run("`x ", { "`x": "no" })).toBe("`x ");
+    });
+    it("a paired backtick trigger can fire, and the import skips it all the same", async () => {
+        expect(await run("`x` ", { "`x`": "yes" })).toBe("yes ");
+        const r = textSnippetsDataToSnippets(JSON.stringify({ snippets_file: "`x` : yes" }));
+        expect(r.snippets).toEqual({});
+        expect(r.skipped.map((s) => s.trigger)).toEqual(["`x`"]);
+    });
+    it("prefix mode works with them", async () => {
+        expect(await run(":@me ", dict, { prefix: ":" })).toBe("Dmitriy ");
+        expect(await run("@me ", dict, { prefix: ":" })).toBe("@me ");
+    });
+    it("survive a JSON backup: exported keys are accepted back", () => {
+        const stored = Object.fromEntries(Object.entries(dict).map(([t, r]) => [`text-snippets/${t}`, r]));
+        const { accepted, rejected } = filterImportKeys(JSON.parse(JSON.stringify(stored)) as Record<string, string>);
+        expect(rejected).toEqual([]);
+        expect(accepted).toEqual(stored);
     });
 });
 

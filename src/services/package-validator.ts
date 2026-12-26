@@ -1,4 +1,6 @@
 import {
+  BLOCK_MARKER_TRIGGER_MESSAGE,
+  BLOCK_MARKER_TRIGGER_RE,
   SINGLE_STRUCTURAL_TRIGGER_MESSAGE,
   SINGLE_STRUCTURAL_TRIGGER_RE,
   TRIGGER_CHARSET_DESCRIPTION,
@@ -400,7 +402,7 @@ export const INSTALL_MAX_TOTAL_BYTES = 2 * 1024 * 1024; // 2 MiB
 
 /** Options of {@link validatePackageForInstall} (see its doc). */
 export interface InstallValidationOptions {
-  allowUnicodeLetters?: boolean;
+  allowUnicode?: boolean;
   maxSnippets?: number;
 }
 
@@ -416,9 +418,13 @@ export interface InstallValidationOptions {
  *     (trigger charset = `TRIGGER_CHARSET_RE`, shared with `validateSnippets`;
  *     excludes `/` `\\` `$` and separators, allows `- < > = + ~ * ^ | &`, B-171)
  *
- *  `options.allowUnicodeLetters` widens the trigger charset to Unicode
- *  letters, marks and numbers. Only the Text Snippets import opts in;
- *  community packs and every other caller keep the ASCII allowlist.
+ *  `options.allowUnicode` widens the trigger charset to every visible
+ *  character a hand-added trigger may hold: Unicode letters, marks, numbers,
+ *  symbols and emoji. Only the Text Snippets import opts in (the user's own
+ *  library); community packs and every other caller keep the ASCII allowlist,
+ *  because a look-alike letter or an invisible character in someone else's
+ *  pack is a trigger the user cannot tell from another one, and because one
+ *  trigger an older Snipsy rejects fails the whole pack there.
  *
  *  `options.maxSnippets` replaces the count cap (default
  *  `INSTALL_MAX_SNIPPETS`). Only the first-run migration of the user's OWN
@@ -431,7 +437,7 @@ export function validatePackageForInstall(
   options: InstallValidationOptions = {}
 ): ValidationResult {
   const maxSnippets = options.maxSnippets ?? INSTALL_MAX_SNIPPETS;
-  const allowUnicode = options.allowUnicodeLetters === true;
+  const allowUnicode = options.allowUnicode === true;
   const errors: string[] = [];
   const warnings: string[] = [];
 
@@ -474,6 +480,10 @@ export function validatePackageForInstall(
     }
     if (SINGLE_STRUCTURAL_TRIGGER_RE.test(trigger)) {
       errors.push(`Trigger "${trigger}" is not allowed: ${SINGLE_STRUCTURAL_TRIGGER_MESSAGE}`);
+      continue;
+    }
+    if (allowUnicode && BLOCK_MARKER_TRIGGER_RE.test(trigger)) {
+      errors.push(`Trigger "${trigger}" is not allowed: ${BLOCK_MARKER_TRIGGER_MESSAGE}`);
       continue;
     }
     if (!matchesTriggerCharset(trigger, allowUnicode)) {

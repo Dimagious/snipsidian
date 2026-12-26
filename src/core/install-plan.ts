@@ -223,7 +223,7 @@ export interface GroupedInstallPlan {
  * @param groupSlug     the already-slugified group this install writes
  *                       under (package label / Espanso group slug).
  * @param settings      live settings — read-only, never mutated.
- * @param options       `allowUnicodeLetters` widens the trigger charset
+ * @param options       `allowUnicode` widens the trigger charset
  *                       (Text Snippets import only; default ASCII).
  */
 export function planGroupedInstall(
