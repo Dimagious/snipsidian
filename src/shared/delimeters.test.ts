@@ -59,3 +59,11 @@ describe("the characters in effect (B-258)", () => {
         expect(cleanSeparators(DEFAULT_SEPARATORS)).toBe(DEFAULT_SEPARATORS);
     });
 });
+
+describe("cleanSeparators: characters that open code and math (B-258)", () => {
+    it("drops a backtick and $ and keeps the rest", () => {
+        expect(cleanSeparators("`")).toBe("");
+        expect(cleanSeparators("$")).toBe("");
+        expect(cleanSeparators("-`$。")).toBe("-。");
+    });
+});

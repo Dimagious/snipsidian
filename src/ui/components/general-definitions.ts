@@ -100,7 +100,7 @@ export function buildGeneralDefinitions(
         {
             // B-258. An empty field is a choice too: whitespace only.
             name: "Word separators",
-            desc: `A space, Tab, Enter and these characters end a word, so typing one after a trigger expands it. Letters and digits are ignored. Default: ${describeSeparators(DEFAULT_SEPARATORS)}${cut === "" ? "" : `. ${cut}`}`,
+            desc: `A space, Tab, Enter and these characters end a word, so typing one after a trigger expands it. Letters, digits, a backtick and $ are ignored. Default: ${describeSeparators(DEFAULT_SEPARATORS)}${cut === "" ? "" : `. ${cut}`}`,
             aliases: ["delimiter", "punctuation", "trigger"],
             control: { type: "text", key: "expansion.separators", defaultValue: DEFAULT_SEPARATORS },
         } satisfies SettingDefinitionControl,

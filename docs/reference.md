@@ -89,7 +89,7 @@ eaten by the expansion. It is one switch for every snippet, off by default.
 - **Remove** `.` and `e.g.` becomes a trigger you can type, while `brb.` stays as it is. A trigger made only of punctuation (`...`, `()`) is still refused, even without `.` in the set.
 - A trigger that holds a separator expands only [from a selection](#triggers-with-spaces). The row names the triggers
   you cut by adding a character; it counts them when the page opens.
-- Letters, digits, spaces and emoji in the field are ignored. An empty field leaves only whitespace.
+- Letters, digits, spaces and emoji in the field are ignored. A backtick and `$` are never separators: they open inline code and math. An empty field leaves only whitespace.
 - In [prefix mode](#prefix-mode) the prefix character always ends a word, in the field or not.
 
 It is one set for every snippet, kept in the settings of this plugin. To go back, press **Reset to default** on the row below it.

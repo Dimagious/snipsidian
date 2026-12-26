@@ -8,6 +8,9 @@ export const DEFAULT_SEPARATORS = ".,!?;:()[]{}\"'";
 
 export const DEFAULT_DELIMITERS = [...WHITESPACE, ...DEFAULT_SEPARATORS];
 
+/** B-258: open inline code and math, so they cannot end a word. */
+const NEVER_SEPARATORS = "`$";
+
 let source: () => string = () => DEFAULT_SEPARATORS;
 let cachedFor = DEFAULT_SEPARATORS;
 let cached = DEFAULT_DELIMITERS;
@@ -41,8 +44,10 @@ export function isSeparator(ch: string): boolean {
  * The usable characters of what someone typed or of a foreign settings file:
  * punctuation and symbols of one UTF-16 unit, each once. Letters and digits
  * would cut triggers in half, whitespace is always a separator, and an emoji
- * cannot be told apart from half of another one.
+ * cannot be told apart from half of another one. A backtick and `$` are never
+ * separators: they open inline code and math, and the Markdown context is read
+ * after the closing one, so as a separator it would expand inside them.
  */
 export function cleanSeparators(raw: string): string {
-    return Array.from(new Set(Array.from(raw).filter((ch) => /^[\p{P}\p{S}]$/u.test(ch) && ch.length === 1))).join("");
+    return Array.from(new Set(Array.from(raw).filter((ch) => /^[\p{P}\p{S}]$/u.test(ch) && ch.length === 1 && !NEVER_SEPARATORS.includes(ch)))).join("");
 }
