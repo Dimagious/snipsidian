@@ -6,6 +6,7 @@ import { buildExpansionExtension } from "./cm6-bridge";
 import { hasFieldSession } from "../adapters/field-session";
 import { compilePatternRules, NO_PATTERNS, type CompiledPatterns } from "../engine/patterns";
 import type { PatternRule } from "../engine/types";
+import type { CodeDict } from "../adapters/obsidian-editor";
 
 /**
  * B-255, the Tab key end to end: a REAL `EditorView` with the real expansion
@@ -26,7 +27,7 @@ Range.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 0, 0);
 const DICT = { brb: "be right back", lnk: "[$1]($2)" };
 
 /** The part of Obsidian's `Editor` the expansion path uses, over a CM6 view. */
-function editorOver(view: EditorView): Editor {
+function editorOver(view: EditorView, onRead?: (line: number) => void): Editor {
     const doc = () => view.state.doc;
     const toOffset = (p: EditorPosition): number => doc().line(p.line + 1).from + p.ch;
     const toPos = (offset: number): EditorPosition => {
@@ -43,7 +44,10 @@ function editorOver(view: EditorView): Editor {
             const { from, to, head, anchor } = view.state.selection.main;
             return toPos({ from, to, head, anchor }[which ?? "head"]);
         },
-        getLine: (i: number) => (i >= 0 && i < doc().lines ? doc().line(i + 1).text : ""),
+        getLine: (i: number) => {
+            onRead?.(i);
+            return i >= 0 && i < doc().lines ? doc().line(i + 1).text : "";
+        },
         lastLine: () => doc().lines - 1,
         getRange: (from: EditorPosition, to: EditorPosition) => doc().sliceString(toOffset(from), toOffset(to)),
         posToOffset: toOffset,
@@ -64,8 +68,12 @@ interface Opts {
     patterns?: Array<Partial<PatternRule> & { source: string; replacement: string }>;
     /** An already compiled set (to read its rule health afterwards), instead of `patterns`. */
     compiled?: () => CompiledPatterns;
+    /** B-168: the snippets of the groups that opted in to code. */
+    codeDict?: CodeDict;
     /** "Expand while typing" (default off here: only Tab is under test). */
     onType?: boolean;
+    /** Called with the number of every line the editor is asked for. */
+    onRead?: (line: number) => void;
 }
 
 function compile(rules: Opts["patterns"]): CompiledPatterns {
@@ -95,14 +103,20 @@ function mount(doc: string, anchor: number, head = anchor, opts: Opts = {}): Edi
                     compiled,
                     () => opts.onType ?? false, // typing does not expand unless a test asks: only Tab is under test
                     () => opts.onTab ?? true,
+                    opts.codeDict,
                 ),
             ],
         }),
         parent: document.body,
     });
-    editor = editorOver(view);
+    editor = editorOver(view, opts.onRead);
     views.push(view);
     return view;
+}
+
+/** A code dictionary over `build`: `any` says whether a group opted in (the default: yes, when `build` has something). */
+function codeOf(build: () => Record<string, string> | undefined, any = true): CodeDict {
+    return { any: () => any, build };
 }
 
 /** Sends a real Tab keydown; `true` when the editor consumed it. */
@@ -140,6 +154,56 @@ describe("Tab through a real EditorView (B-255)", () => {
     it("is not consumed for a trigger inside inline code (guards still apply)", () => {
         const view = mount("`brb", 4);
         expect(pressTab(view)).toBe(false);
+    });
+
+    it("[B-168] is consumed in inline code when the trigger's group opted in, and only then", async () => {
+        const codeDict = codeOf(() => ({ brb: "BRB" }));
+        const view = mount("`brb`", 4, 4, { codeDict });
+        expect(pressTab(view)).toBe(true);
+        await vi.waitFor(() => expect(view.state.doc.toString()).toBe("`BRB`"));
+        expect(pressTab(mount("`lnk`", 4, 4, { codeDict }))).toBe(false);
+    });
+
+    it("[B-168] Tab in prose never builds the code dictionary", () => {
+        const build = vi.fn(() => ({ brb: "BRB" }));
+        const codeDict = codeOf(build);
+        expect(pressTab(mount("say brb", 7, 7, { codeDict }))).toBe(true);
+        expect(pressTab(mount("say nothing", 11, 11, { codeDict }))).toBe(false);
+        expect(build).not.toHaveBeenCalled();
+        pressTab(mount("`brb`", 4, 4, { codeDict }));
+        expect(build).toHaveBeenCalled();
+    });
+
+    it("[B-168] Tab in prose pays no extra context scan unless a group opted in", () => {
+        // Four lines, the caret on the last: a scan of the note reads the lines above it.
+        const doc = "one\ntwo\nthree\nsay brb";
+        const above = (codeDict?: CodeDict): number => {
+            let reads = 0;
+            const view = mount(doc, doc.length, doc.length, { codeDict, onRead: (i) => { if (i < 3) reads++; } });
+            expect(pressTab(view)).toBe(true);
+            return reads;
+        };
+        const baseline = above(undefined);
+        expect(baseline).toBeGreaterThan(0);
+        // No group opted in: exactly what Tab cost before the setting existed.
+        const build = vi.fn(() => ({ brb: "BRB" }));
+        expect(above(codeOf(build, false))).toBe(baseline);
+        // A group opted in, the caret in prose: the plan's scan is reused, not repeated.
+        expect(above(codeOf(build, true))).toBe(baseline);
+        expect(build).not.toHaveBeenCalled();
+        // A Tab that finds nothing in prose does not scan at all while no group opted in.
+        let reads = 0;
+        const nothing = "one\ntwo\nthree\nsay nothing";
+        pressTab(mount(nothing, nothing.length, nothing.length, { codeDict: codeOf(build, false), onRead: (i) => { if (i < 3) reads++; } }));
+        expect(reads).toBe(0);
+    });
+
+    it("[B-168] takes a selected trigger in inline code, whichever way it was selected", async () => {
+        for (const [anchor, head] of [[1, 4], [4, 1]] as const) {
+            const view = mount("`brb`", anchor, head, { codeDict: codeOf(() => ({ brb: "BRB" })) });
+            expect(pressTab(view)).toBe(true);
+            await vi.waitFor(() => expect(view.state.doc.toString()).toBe("`BRB`"));
+        }
     });
 
     it("takes a selected trigger", async () => {
@@ -306,6 +370,17 @@ describe("typing through the built extension honours Expand while typing (B-255)
         const view = mount("brb", 3, 3, { onType: true });
         typeSpace(view);
         await vi.waitFor(() => expect(view.state.doc.toString()).toBe("be right back "));
+    });
+
+    it("[B-168] in a fenced block a typed space expands only what opted in", async () => {
+        const codeDict = codeOf(() => ({ brb: "BRB" }));
+        const on = mount("```\nbrb", 7, 7, { onType: true, codeDict });
+        typeSpace(on);
+        await vi.waitFor(() => expect(on.state.doc.toString()).toBe("```\nBRB "));
+        const off = mount("```\nbrb", 7, 7, { onType: true });
+        typeSpace(off);
+        await new Promise((r) => setTimeout(r, 20));
+        expect(off.state.doc.toString()).toBe("```\nbrb ");
     });
 
     it("with typing off the same keystroke expands nothing (the setting reaches the composition-retry plugin)", async () => {

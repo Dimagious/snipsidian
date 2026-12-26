@@ -3,7 +3,7 @@ import { buildExpansionExtension } from "./cm6-bridge";
 import { SnipSidianSettingTab } from "../ui/settings";
 import { defaultSnippetsAsGroup } from "../store/presets";
 import type { SnipSidianSettings } from "../types";
-import { getDict, getAllSnippetsFlat } from "../store/snippets";
+import { codeDictOf, getDict, getAllSnippetsFlat } from "../store/snippets";
 import { getCompiledPatterns, patternsSignature } from "../store/patterns";
 import { patternHealth, type CompiledPatterns, type PatternHealth } from "../engine/patterns";
 import { effectivePrefix, effectiveSeparators, expandsOnTab, expandsOnType } from "../store/expansion-mode";
@@ -78,6 +78,8 @@ export default class HotstringsPlugin extends Plugin {
                 // B-255: both read at use time, so toggling needs no reload.
                 () => expandsOnType(this.settings),
                 () => expandsOnTab(this.settings),
+                // B-168: called only when the caret is in code or math.
+                codeDictOf(() => this.settings),
             ),
         );
 
@@ -115,6 +117,7 @@ export default class HotstringsPlugin extends Plugin {
                 () => getDict(this.settings),
                 getPrefix,
                 () => this.getPatterns(),
+                { codeDict: codeDictOf(() => this.settings) },
             ).catch((err: unknown) => {
                 console.error("[snipsy] expand-trigger error", err);
             });

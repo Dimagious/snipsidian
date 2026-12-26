@@ -42,16 +42,56 @@ export function isInFencedCode(
 }
 
 
+/**
+ * Is the caret inside an inline code span? CommonMark over the whole line (the text after the caret decides whether
+ * an opener closes): a run of n backticks opens a span that the next run of exactly n closes. An opener that never
+ * closes is literal text, except while it is still being typed (no other backtick run between it and the caret,
+ * and no space right after it).
+ * One left-to-right pass over the runs.
+ */
 export function isInInlineCode(line: string, cursorCh: number): boolean {
-    const before = line.slice(0, cursorCh);
-    let i = 0, ticks = 0;
-    while (i < before.length) {
-        if (before[i] === "\\") { i += 2; continue; }
-        if (before.startsWith("```", i)) { i += 3; continue; } // ignore triple backticks
-        if (before[i] === "`") { ticks++; i++; continue; }
-        i++;
+    // The backtick runs of the line (escaped backticks and runs of 3+, fence markers, are not inline code).
+    const runs: { start: number; len: number }[] = [];
+    let i = 0;
+    while (i < line.length) {
+        if (line[i] === "\\") { i += 2; continue; }
+        if (line[i] !== "`") { i++; continue; }
+        let end = i;
+        while (line[end] === "`") end++;
+        if (end - i < 3) runs.push({ start: i, len: end - i });
+        i = end;
     }
-    return ticks % 2 === 1;
+    // For each run, the index of the next run of the same length (one backward pass).
+    const next: number[] = new Array<number>(runs.length).fill(-1);
+    const nextOfLen = [-1, -1, -1];
+    for (let k = runs.length - 1; k >= 0; k--) {
+        const run = runs[k];
+        if (run === undefined) continue;
+        next[k] = nextOfLen[run.len] ?? -1;
+        nextOfLen[run.len] = k;
+    }
+    let k = 0;
+    while (k < runs.length) {
+        const run = runs[k];
+        if (run === undefined || run.start >= cursorCh) return false;
+        const closer = next[k] ?? -1;
+        const closerRun = closer >= 0 ? runs[closer] : undefined;
+        if (closerRun !== undefined) {
+            // A closer at or after the caret: the caret is inside. Otherwise the span ended before it.
+            if (closerRun.start >= cursorCh) return true;
+            k = closer + 1;
+            continue;
+        }
+        // Intentional: an unclosed opener followed by a space is prose, not a span being typed.
+        // Never closed on this line: inside only while it is still being typed, that is no other run up to the caret
+        // and the text right after the opener is not a space ("a `` b" is two stray backticks, "``x" is a span being typed).
+        const following = runs[k + 1];
+        const after = line[run.start + run.len];
+        const typing = after === undefined || run.start + run.len >= cursorCh || !/\s/.test(after);
+        if (typing && (following === undefined || following.start >= cursorCh)) return true;
+        k++; // literal text: the next run may open a span of its own
+    }
+    return false;
 }
 
 // ---------------------------------------------------------------------------

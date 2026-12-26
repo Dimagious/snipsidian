@@ -854,6 +854,125 @@ describe("SnippetsTab — per-group enable/disable (B-138)", () => {
         await flush();
     }
 
+    // B-168: the button that lets a group expand in code and math.
+    function mountWithCode(codeGroups: string[] | undefined, snippets: Record<string, string> = { "work/sig": "Best", loose: "x" }): void {
+        const mockPlugin = makeMockPlugin({ settings: { snippets, codeGroups, patterns: structuredClone(PATTERNS) } });
+        plugin = mockPlugin as unknown as SnipSidianPlugin;
+        saves = mockPlugin._saveCalls;
+        app = mockPlugin.app as unknown as App;
+        new SnippetsTab(app, plugin).render(root);
+    }
+    const codeButton = (title: string): HTMLButtonElement | null =>
+        groupHeaderFor(title).querySelector<HTMLButtonElement>(".snipsy-group-code-toggle");
+
+    it("[B-168] the code button switches the group on and off, saves, and shows the state", async () => {
+        mountWithCode(undefined);
+        expect(codeButton("Work")?.getAttribute("aria-label")).toBe("Expand Work snippets in code and math");
+        expect(codeButton("Work")?.getAttribute("aria-pressed")).toBe("false");
+        expect(groupHeaderFor("Work").querySelector(".group-code-flair")).toBeNull();
+
+        codeButton("Work")?.click();
+        await flush();
+        expect(plugin.settings.codeGroups).toEqual(["work"]);
+        expect(saves.length).toBe(1);
+        expect(codeButton("Work")?.getAttribute("aria-pressed")).toBe("true");
+        expect(groupHeaderFor("Work").querySelector(".group-code-flair")?.textContent).toBe("In code");
+
+        codeButton("Work")?.click();
+        await flush();
+        expect(plugin.settings.codeGroups).toEqual([]);
+        expect(codeButton("Work")?.getAttribute("aria-pressed")).toBe("false");
+    });
+
+    it("[B-168] only the collapse toggle of a group header is named \"Expand group ...\"", () => {
+        mountWithCode(undefined);
+        const header = groupHeaderFor("Work");
+        const collapse = header.querySelector<HTMLElement>("[aria-label^='Expand group Work'], [aria-label^='Collapse group Work']");
+        const code = codeButton("Work");
+        expect(collapse?.getAttribute("aria-label")).toBe("Expand group Work");
+        expect(code?.getAttribute("aria-label")).not.toBe(collapse?.getAttribute("aria-label"));
+        const matching = Array.from(header.querySelectorAll<HTMLElement>("button, [role='button']")).filter((b) =>
+            (b.getAttribute("aria-label") ?? "").includes("Expand group Work"),
+        );
+        expect(matching).toEqual([collapse]);
+    });
+
+    it("[B-168] Ungrouped has no code button", () => {
+        mountWithCode([]);
+        expect(codeButton("Ungrouped")).toBeNull();
+    });
+
+    it("[B-168] a failed save puts the switch back and logs it with the group", async () => {
+        const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        mountWithCode(["other"]);
+        plugin.saveSettings = () => Promise.reject(new Error("disk full"));
+        codeButton("Work")?.click();
+        await flush();
+        expect(logged).toHaveBeenCalledWith(expect.stringContaining('"work"'), expect.any(Error));
+        logged.mockRestore();
+        expect(plugin.settings.codeGroups).toEqual(["other"]);
+        expect(codeButton("Work")?.getAttribute("aria-pressed")).toBe("false");
+    });
+
+    it("[B-168] the switch follows a rename and is forgotten with the group", async () => {
+        mountWithCode(["work"]);
+        await renameGroup("Work", "Office");
+        expect(plugin.settings.codeGroups).toEqual(["office"]);
+
+        mountWithCode(["other"], { "other/sig": "Best" });
+        await deleteGroup("Other");
+        expect(plugin.settings.codeGroups).toEqual([]);
+    });
+
+    it("[B-168] renaming into an existing group keeps that group's setting", async () => {
+        const snippets = { "work/sig": "Best", "office/hi": "Hello" };
+        mountWithCode(["work"], snippets);
+        await renameGroup("Work", "Office");
+        expect(plugin.settings.codeGroups).toEqual([]);
+        mountWithCode(["office"], { "lab/sig": "Best", "office/hi": "Hello" });
+        await renameGroup("Lab", "Office");
+        expect(plugin.settings.codeGroups).toEqual(["office"]);
+    });
+
+    it("[B-168] a partial rename keeps the switch on the source, which still holds the skipped snippets", async () => {
+        // `work/sig` cannot move: `office/sig` is taken. `work/hi` moves.
+        mountWithCode(["work"], { "work/sig": "A", "work/hi": "B", "office/sig": "C" });
+        await renameGroup("Work", "Office");
+        expect(Object.keys(plugin.settings.snippets).sort()).toEqual(["office/hi", "office/sig", "work/sig"]);
+        expect(plugin.settings.codeGroups).toEqual(["work"]);
+    });
+
+    it("[B-168] deleting the last snippet of a group drops its switch; a remaining snippet keeps it", async () => {
+        const deleteRow = async (trigger: string): Promise<void> => {
+            (findRow(trigger)?.querySelector('[aria-label^="Delete snippet"]') as HTMLButtonElement).click();
+            const confirm = Array.from(document.body.querySelectorAll(".modal-button-container button")).find((b) => b.textContent === "Delete") as HTMLButtonElement;
+            confirm.click();
+            await flush();
+        };
+        mountWithCode(["other"], { "other/a": "1", "other/b": "2" });
+        expandGroup("Other");
+        await deleteRow("a");
+        expect(plugin.settings.codeGroups).toEqual(["other"]);
+        await deleteRow("b");
+        expect(plugin.settings.codeGroups).toEqual([]);
+        expect(saves.at(-1)?.codeGroups).toEqual([]);
+    });
+
+    it("[B-168] deleting the last snippet keeps the switch while pattern rules are filed under the group", async () => {
+        mountWithCode(["work"], { "work/a": "1" });
+        expandGroup("Work");
+        (findRow("a")?.querySelector('[aria-label^="Delete snippet"]') as HTMLButtonElement).click();
+        (Array.from(document.body.querySelectorAll(".modal-button-container button")).find((b) => b.textContent === "Delete") as HTMLButtonElement).click();
+        await flush();
+        expect(plugin.settings.codeGroups).toEqual(["work"]);
+    });
+
+    it("[B-168] deleting the snippets keeps the switch while pattern rules are filed under the group", async () => {
+        mountWithCode(["work"]);
+        await deleteGroup("Work");
+        expect(plugin.settings.codeGroups).toEqual(["work"]);
+    });
+
     it("[B-265] deleting a disabled snippet group keeps its slug off while pattern rules are filed under it", async () => {
         mountWithPatterns({ "work/sig": "Best" }, ["work"]);
         await deleteGroup("Work");
@@ -975,6 +1094,37 @@ describe("SnippetsTab — bulk delete + bulk move (B-142)", () => {
         expect(plugin.settings.snippets.a).toBe("1");
         expect(plugin.settings.snippets.c).toBe("3");
         expect(plugin.settings.snippets.b).toBeUndefined();
+    });
+
+    it("[B-168] bulk delete drops the switch of a group it emptied and keeps the others", async () => {
+        const { tab } = mount({ "gone/a": "1", "kept/b": "2", "kept/c": "3" });
+        plugin.settings.codeGroups = ["gone", "kept"];
+        tab.render(root);
+        expandGroup("Gone");
+        expandGroup("Kept");
+        enterSelectionMode();
+        selectRows(["a", "b"]);
+        bulkBarButton("Delete").click();
+        modalConfirmButton("Delete").click();
+        await flush();
+        expect(plugin.settings.codeGroups).toEqual(["kept"]);
+    });
+
+    it("[B-168] bulk move drops the switch of the group it emptied, not the target's", async () => {
+        const { tab } = mount({ "gone/a": "1", "dest/b": "2" });
+        plugin.settings.codeGroups = ["gone", "dest"];
+        tab.render(root);
+        expandGroup("Gone");
+        enterSelectionMode();
+        selectRows(["a"]);
+        bulkBarButton("Move to group").click();
+        const select = document.body.querySelector(".snipsidian-move-form select") as HTMLSelectElement;
+        select.value = "dest";
+        select.dispatchEvent(new Event("change"));
+        modalConfirmButton("Move").click();
+        await flush();
+        expect(plugin.settings.snippets["dest/a"]).toBe("1");
+        expect(plugin.settings.codeGroups).toEqual(["dest"]);
     });
 
     it("cancelling the bulk-delete confirm modal writes nothing", () => {

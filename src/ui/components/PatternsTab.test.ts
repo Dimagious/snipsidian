@@ -984,6 +984,91 @@ describe("PatternsTab: writes are serialised", () => {
         expect(stored().map((r) => r.enabled)).toEqual([false, false]);
     });
 
+    it("[B-168] the row menu lets the group expand in code and math, and stops it", async () => {
+        mount([rule("a", { group: "typography" })]);
+        q(".snipsy-pattern-menu", row(0)).click();
+        menuItem("Expand group Typography in code and math")();
+        await settle();
+        expect(mock.settings.codeGroups).toEqual(["typography"]);
+        q(".snipsy-pattern-menu", row(0)).click();
+        menuItem("Keep group Typography out of code and math")();
+        await settle();
+        expect(mock.settings.codeGroups).toEqual([]);
+    });
+
+    it("[B-168] deleting the last rule of a rules-only group drops its in-code switch; snippets or other rules keep it", async () => {
+        const del = async (): Promise<void> => {
+            q(".snipsy-pattern-menu", row(0)).click();
+            menuItem("Delete rule")();
+            button("Delete", document.body).click();
+            await settle();
+        };
+        mount([rule("a", { group: "latex" })], { codeGroups: ["latex", "other"] });
+        await del();
+        expect(mock.settings.codeGroups).toEqual(["other"]);
+
+        mount([rule("a", { group: "latex" }), rule("b", { group: "latex" })], { codeGroups: ["latex"] });
+        await del();
+        expect(mock.settings.codeGroups).toEqual(["latex"]);
+
+        mount([rule("a", { group: "latex" })], { codeGroups: ["latex"], snippets: { "latex/al": "x" } });
+        await del();
+        expect(mock.settings.codeGroups).toEqual(["latex"]);
+    });
+
+    it("[B-168] moving the last rule of a rules-only group to another group drops its in-code switch", async () => {
+        const move = async (): Promise<void> => {
+            q(".snipsy-pattern-main", row(0)).click();
+            type(groupInput(), "Other");
+            await settle();
+            await click(saveButton());
+        };
+        mount([rule("a", { group: "latex" })], { codeGroups: ["latex", "keep"] });
+        await move();
+        expect(stored()[0]?.group).toBe("other");
+        expect(mock.settings.codeGroups).toEqual(["keep"]);
+
+        // Another rule, or a snippet, still in the group: the switch stays.
+        mount([rule("a", { group: "latex" }), rule("b", { group: "latex" })], { codeGroups: ["latex"] });
+        await move();
+        expect(mock.settings.codeGroups).toEqual(["latex"]);
+        mount([rule("a", { group: "latex" })], { codeGroups: ["latex"], snippets: { "latex/al": "x" } });
+        await move();
+        expect(mock.settings.codeGroups).toEqual(["latex"]);
+
+        // Emptying the field leaves the group too.
+        mount([rule("a", { group: "latex" })], { codeGroups: ["latex"] });
+        q(".snipsy-pattern-main", row(0)).click();
+        type(groupInput(), "");
+        await settle();
+        await click(saveButton());
+        expect(mock.settings.codeGroups).toEqual([]);
+    });
+
+    it("[B-168] a failed in-code switch is put back and logged", async () => {
+        mount([rule("a", { group: "typography" })]);
+        mock.saveSettings = () => Promise.reject(new Error("disk full"));
+        q(".snipsy-pattern-menu", row(0)).click();
+        menuItem("Expand group Typography in code and math")();
+        await settle();
+        expect(mock.settings.codeGroups ?? []).toEqual([]);
+        expect(console.error).toHaveBeenCalledWith(expect.stringContaining('"typography"'), expect.any(Error));
+    });
+
+    it("[B-168] when the rule is deleted but dropping its group's in-code switch fails, the switch stays and it is logged", async () => {
+        mount([rule("a", { group: "latex" })], { codeGroups: ["latex"] });
+        const save = vi.fn<() => Promise<void>>().mockResolvedValueOnce(undefined).mockRejectedValue(new Error("disk full"));
+        mock.saveSettings = save;
+        q(".snipsy-pattern-menu", row(0)).click();
+        menuItem("Delete rule")();
+        button("Delete", document.body).click();
+        await settle();
+        expect(stored()).toEqual([]);
+        expect(save).toHaveBeenCalledTimes(2);
+        expect(mock.settings.codeGroups).toEqual(["latex"]);
+        expect(console.error).toHaveBeenCalledWith(expect.stringContaining('"latex"'), expect.any(Error));
+    });
+
     it("a failed group switch is put back and logged with the group", async () => {
         mount([rule("a", { group: "typography" })]);
         mock.saveSettings = () => Promise.reject(new Error("disk full"));

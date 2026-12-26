@@ -24,7 +24,7 @@ note, type `todo` and a space.
 ## Why Snipsy
 
 - **It knows Markdown.** Triggers stay as you typed them in code blocks, inline code, math and
-  frontmatter.
+  frontmatter. A group of LaTeX or code snippets can opt in to code and math.
 - **Only your typing fires it.** Paste, undo, another plugin's edit and IME composition expand
   nothing.
 - **It works on your phone.** Same snippets, same picker.
