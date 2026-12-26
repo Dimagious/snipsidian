@@ -29,14 +29,10 @@ export function expandsOnTab(settings: Pick<SnipSidianSettings, "expansion">): b
 
 let cleanedFrom = DEFAULT_SEPARATORS;
 let cleaned = DEFAULT_SEPARATORS;
-let joinedFrom = DEFAULT_SEPARATORS;
-let joinedPrefix = "";
-let joined = DEFAULT_SEPARATORS;
 
 /**
  * B-258: the characters that end a word, besides whitespace. In prefix mode the prefix character always is one: the
- * engine finds the prefix by stopping at it. Runs for every character of a lookup, so the cleaned text and the
- * result with the prefix are kept: the same input gives back the same string without building a new one.
+ * engine finds the prefix by stopping at it. Runs for every character of a lookup, so the cleaned text is kept: the same input is not cleaned again.
  */
 export function effectiveSeparators(settings: Pick<SnipSidianSettings, "expansion">): string {
     const raw = settings.expansion?.separators;
@@ -50,10 +46,5 @@ export function effectiveSeparators(settings: Pick<SnipSidianSettings, "expansio
     }
     const prefix = effectivePrefix(settings);
     if (prefix === undefined || chars.includes(prefix)) return chars;
-    if (joinedFrom !== chars || joinedPrefix !== prefix) {
-        joinedFrom = chars;
-        joinedPrefix = prefix;
-        joined = chars + prefix;
-    }
-    return joined;
+    return chars + prefix;
 }

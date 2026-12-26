@@ -86,7 +86,7 @@ eaten by the expansion. It is one switch for every snippet, off by default.
 (a space, Tab and Enter always do). Edit the field and typing, Tab, the command and pattern rules follow at once:
 
 - **Add** `。` or `،` and a trigger expands before Chinese or Arabic punctuation. Add `-` and `brb-` expands.
-- **Remove** `.` and `e.g.` becomes a trigger you can type, while `brb.` stays as it is.
+- **Remove** `.` and `e.g.` becomes a trigger you can type, while `brb.` stays as it is. A trigger made only of punctuation (`...`, `()`) is still refused, even without `.` in the set.
 - A trigger that holds a separator expands only [from a selection](#triggers-with-spaces). The row names the triggers
   you cut by adding a character; it counts them when the page opens.
 - Letters, digits, spaces and emoji in the field are ignored. An empty field leaves only whitespace.

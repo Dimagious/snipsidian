@@ -83,7 +83,7 @@ export function planTextSnippetsMigration(
     // Nothing convertible (an empty file, or only skipped records): the
     // validator rejects an empty package, but this is a valid, empty library.
     if (acceptedEntries.length === 0) {
-        return { settings: { snippets: {}, expansion }, ok: true, importedCount: 0, skipped, warnings, notes: withSelectionNotes(notes, []) };
+        return { settings: { snippets: {}, expansion }, ok: true, importedCount: 0, skipped, warnings, notes: withSelectionNotes(notes, [], expansion.separators) };
     }
 
     // The store is empty here, so no cross-group collisions are possible.
@@ -107,6 +107,6 @@ export function planTextSnippetsMigration(
         importedCount: Object.keys(snippets).length,
         skipped,
         warnings,
-        notes: withSelectionNotes(notes, Object.keys(plan.importable)),
+        notes: withSelectionNotes(notes, Object.keys(plan.importable), expansion.separators),
     };
 }
