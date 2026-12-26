@@ -2,13 +2,18 @@ import { App, Notice, Setting } from "obsidian";
 import type SnipSidianPlugin from "../../../main";
 import {
   TEXT_SNIPPETS_GROUP_SLUG,
+  sameCharacters,
   TEXT_SNIPPETS_PLUGIN_ID,
   textSnippetsDataToSnippets,
+  withSelectionNotes,
   type TextSnippetsImportResult,
 } from "../../../packages/text-snippets";
 import { PackagePreviewModal } from "../Modals";
 import { countAppliedChanges, planGroupedImport } from "../../../core/install-plan";
-import { commitSnippetsAndCodeGroups } from "../../../core/commit-snippets";
+import { commitSettings } from "../../../core/commit-snippets";
+import { describeSeparators, triggersCutBy } from "../../../core/word-separators";
+import { effectivePrefix, effectiveSeparators } from "../../../store/expansion-mode";
+import { getDict } from "../../../store/snippets";
 import { isCodeGroup, withCodeGroup } from "../../../store/code-groups";
 import { renderSettingGroup } from "../../utils/setting-group";
 import { sanitizeForNotice } from "../../../shared/notice-text";
@@ -149,6 +154,7 @@ export class TextSnippetsSection {
     // ANOTHER group are left out (listed as skipped), the rest proceeds.
     const plan = planGroupedImport(parsed.snippets, GROUP_SLUG, this.plugin.settings, {
       allowUnicode: true,
+      allowSelectionTriggers: true,
     });
 
     if (!plan.validation.isValid) {
@@ -171,7 +177,16 @@ export class TextSnippetsSection {
     const warningsKept = parsed.warnings.filter((w) =>
       Object.prototype.hasOwnProperty.call(plan.importable, w.trigger),
     );
-    parsed = { ...parsed, skipped: skippedAll, warnings: warningsKept };
+    // B-258: how many triggers need a selection depends on the separators, and the import may offer others.
+    const rawNotes = parsed.notes;
+    const importedTriggers = Object.keys(plan.importable);
+    const withSeparators = (separators?: string): TextSnippetsImportResult => ({
+      ...parsed,
+      skipped: skippedAll,
+      warnings: warningsKept,
+      notes: withSelectionNotes(rawNotes, importedTriggers, separators),
+    });
+    parsed = withSeparators();
     const parsedCount = Object.keys(plan.importable).length;
     const summary = formatTextSnippetsSummary(parsedCount, parsed);
     if (parsedCount === 0) {
@@ -191,6 +206,14 @@ export class TextSnippetsSection {
       "Import from Text Snippets",
       plan.diff,
     );
+    let takeSeparators = false;
+    const offered = parsed.separators;
+    // In prefix mode the prefix character ends a word whatever the set says.
+    const prefix = effectivePrefix(this.plugin.settings);
+    const offeredInEffect =
+      offered === undefined ? undefined : prefix === undefined || offered.includes(prefix) ? offered : offered + prefix;
+    const reported = (): TextSnippetsImportResult =>
+      takeSeparators ? withSeparators(offeredInEffect) : parsed;
     // B-168: Text Snippets expanded everywhere, Snipsy stays quiet in code and
     // math unless the group opts in. Offered here, where the difference would
     // first be felt; it shows (and keeps) what the group already has.
@@ -199,13 +222,13 @@ export class TextSnippetsSection {
       // The modal only logs a rejected onConfirm, so surface it here.
       try {
         // B-181: rolls the in-memory map back if the save rejects.
-        await commitSnippetsAndCodeGroups(
-          this.plugin.settings,
-          resolved,
-          withCodeGroup(this.plugin.settings, GROUP_SLUG, inCode),
-          () => this.plugin.saveSettings(),
-        );
-        this.report(statusEl, countAppliedChanges(plan.diff, resolved), parsedCount, parsed);
+        const { settings } = this.plugin;
+        const expansion = takeSeparators
+          ? { ...settings.expansion, separators: parsed.separators }
+          : settings.expansion;
+        const codeGroups = withCodeGroup(settings, GROUP_SLUG, inCode);
+        await commitSettings(settings, { snippets: resolved, expansion, codeGroups }, () => this.plugin.saveSettings());
+        this.report(statusEl, countAppliedChanges(plan.diff, resolved), parsedCount, reported());
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         new Notice(`Failed to import Text Snippets: ${sanitizeForNotice(message)}`);
@@ -221,16 +244,50 @@ export class TextSnippetsSection {
         });
       });
     modal.contentEl.insertBefore(codeSetting.settingEl, modal.contentEl.querySelector(".modal-button-container"));
-    // Skipped records and warnings are visible BEFORE the user applies
-    // (same injection as the Espanso flow).
-    if (hasReport(parsed)) {
-      const infoEl = modal.contentEl.createDiv({
-        cls: "snipsy-espanso-skip-status",
-        attr: { "aria-live": "polite" },
-      });
-      infoEl.setText(summary);
-      modal.contentEl.insertBefore(infoEl, modal.contentEl.firstChild);
+    // B-258: the separators are one setting for every snippet, so taking over
+    // the ones set in Text Snippets is a choice, with its price next to it.
+    const current = effectiveSeparators(this.plugin.settings);
+    const theirs = parsed.separators;
+    if (theirs !== undefined && !sameCharacters(theirs, current)) {
+      const triggers = [...Object.keys(getDict(this.plugin.settings)), ...Object.keys(plan.importable)];
+      const cut = triggersCutBy(Array.from(new Set(triggers)), theirs, current);
+      const row = new Setting(modal.contentEl)
+        .setName("Use its word separators")
+        .setDesc(
+          sanitizeForNotice(
+            `Text Snippets ended a word at ${describeSeparators(theirs)}. Snipsy uses ${describeSeparators(current)}. The change applies to all your snippets, and you can edit it in general settings.${cut === "" ? "" : ` ${cut}`}`,
+            500,
+          ),
+        )
+        .addToggle((t) => {
+          t.setValue(false).onChange((value) => {
+            takeSeparators = value;
+            showInfo();
+          });
+        });
+      modal.contentEl.insertBefore(row.settingEl, modal.contentEl.querySelector(".modal-button-container"));
     }
+    // Skipped records and warnings are visible BEFORE the user applies
+    // (same injection as the Espanso flow). Redrawn when the separators
+    // switch changes what the notes count.
+    let infoEl: HTMLElement | null = null;
+    function showInfo(): void {
+      const view = reported();
+      if (!hasReport(view)) {
+        infoEl?.remove();
+        infoEl = null;
+        return;
+      }
+      if (!infoEl) {
+        infoEl = modal.contentEl.createDiv({
+          cls: "snipsy-espanso-skip-status",
+          attr: { "aria-live": "polite" },
+        });
+        modal.contentEl.insertBefore(infoEl, modal.contentEl.firstChild);
+      }
+      infoEl.setText(formatTextSnippetsSummary(parsedCount, view));
+    }
+    showInfo();
   }
 
   private report(

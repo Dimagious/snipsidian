@@ -44,7 +44,8 @@ Select some text first and `$1` in the snippet receives it. **Settings → Snips
 for Insert snippet** opens the Hotkeys tab already filtered to that command.
 
 **Snipsy: Expand trigger at cursor** expands the trigger that ends right at the caret, without
-typing a separator. It follows the same rules as typing (code, math, frontmatter, prefix mode,
+typing a separator, or the selected text when it is exactly a trigger (the only way to
+[a trigger with spaces](#triggers-with-spaces)). It follows the same rules as typing (code, math, frontmatter, prefix mode,
 disabled groups), and it tries pattern rules that fire After a separator when no trigger matches
 (see [Patterns](#patterns)). When there is no trigger at the caret but a field session is open, it jumps to the
 next field, so one hotkey can do both. Otherwise it does nothing and shows nothing. It has no default
@@ -77,7 +78,7 @@ tabs.
 ## How expansion works
 
 A trigger expands when a separator lands after it: a space, Tab, Enter, or one of
-`. , ! ? ; : ( ) [ ] { } " '`. The separator stays where you typed it. Enter at the end of a list
+`. , ! ? ; : ( ) [ ] { } " '` (the set can be [changed](#word-separators)). The separator stays where you typed it. Enter at the end of a list
 item, a task, a quote or a callout line works the same way: the trigger expands and the new line
 keeps the marker Obsidian adds (`- `, `2. `, `- [ ] `, `> `).
 
@@ -101,6 +102,20 @@ eaten by the expansion. It is one switch for every snippet, off by default.
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Dimagious/snipsidian/HEAD/site/img/prefix-dark.png">
   <img alt="Expansion settings: Require a prefix before triggers is on, prefix character colon" src="../site/img/prefix-light.png">
 </picture>
+
+### Word separators
+
+**Settings → Snipsy → Expansion → Word separators** holds the characters that end a word, besides whitespace
+(a space, Tab and Enter always do). Edit the field and typing, Tab, the command and pattern rules follow at once:
+
+- **Add** `。` or `،` and a trigger expands before Chinese or Arabic punctuation. Add `-` and `brb-` expands.
+- **Remove** `.` and `e.g.` becomes a trigger you can type, while `brb.` stays as it is. A trigger made only of punctuation (`...`, `()`) is still refused, even without `.` in the set.
+- A trigger that holds a separator expands only [from a selection](#triggers-with-spaces). The row names the triggers
+  you cut by adding a character; it counts them when the page opens.
+- Letters, digits, spaces and emoji in the field are ignored. A backtick and `$` are never separators: they open inline code and math. An empty field leaves only whitespace.
+- In [prefix mode](#prefix-mode) the prefix character always ends a word, in the field or not.
+
+It is one set for every snippet, kept in the settings of this plugin. To go back, press **Reset to default** on the row below it.
 
 ### Highlight expansions
 
@@ -132,11 +147,27 @@ Save, and `sig` followed by a space is your signature in every note.
 ### Trigger characters
 
 A trigger can hold letters of any language, digits, `_`, a leading `:`, emoji and symbols, so `->`, `<=`,
-`--`, `@me`, `#t`, `50%` or `😀` work as triggers. Spaces, the separators listed above, `/`, `\` and `$` are not
-allowed. Community packs are stricter: ASCII letters, digits, `_`, `:` and `- < > = + ~ * ^ | &` only. A trigger still has to stand on its own: `--` expands on `--·` but not inside `---`.
+`--`, `@me`, `#t`, `50%` or `😀` work as triggers. `/`, `\` and `$` are not
+allowed; a space or a [word separator](#word-separators) makes [a trigger with spaces](#triggers-with-spaces), which works
+differently. Community packs are stricter: ASCII letters, digits, `_`, `:` and `- < > = + ~ * ^ | &` only. A trigger still has to stand on its own: `--` expands on `--·` but not inside `---`.
 A single `-`, `+`, `*`, `>` or `|` is not allowed either, since it would rewrite Markdown lists, quotes
 and tables. A trigger made only of `#` signs, or `%%`, is allowed, but it would fire on your headings and
 comments, so better avoid it.
+
+### Triggers with spaces
+
+`best regards`, `e.g.` or `a:b` cannot expand as you type: the first space or [separator](#word-separators) already ends
+the word. Such a trigger expands from a selection instead. Select exactly that text in a note, then run
+**Expand trigger at cursor** (give it a hotkey, or add it to the toolbar on a phone) or, with **Expand on Tab** on,
+press Tab. The dialog and the edit form say so when you type one.
+
+- The selection has to be the whole trigger on one line, in the same letter case.
+- The usual quiet places apply (code, math, frontmatter, groups that are off). Prefix mode does not: selecting the
+  text is deliberate enough.
+- A plain trigger such as `sig` expands from a selection too, with its normal rules.
+- `/`, `\`, `$`, tabs and line breaks are not allowed here either, and neither is `snipsy patterns`, the name the JSON backup keeps the pattern rules under. A trigger needs at least one word: `...` or `()` is refused.
+- Packs and the Espanso import take single words only, apart from a colon inside one such as `a:b`, which they accept and which expands from a selection.
+- An older Snipsy does not expand them, and leaves them out when it imports a JSON backup.
 
 ### Placeholders
 
@@ -518,19 +549,23 @@ like glued ones (the first becomes the cursor, any other is removed with a warni
 Triggers in any language are kept (`прив`, `δ`, `café`, `日付`), normalised so an accent typed in the
 editor matches whichever way the keyboard composes it. Symbols and emoji are kept too (`@me`, `#t`, `50%`, `€`,
 `😀`, `❤️`, `👨‍👩‍👧`), and an emoji has to be typed the way it was saved: `❤` without its color is another
-character. Triggers with spaces, `/`, `\`, `$`, a backtick or one of Snipsy's separators are skipped and named. So are
+character. Triggers with spaces or separators (`best regards`, `e.g.`) are kept and expand from a selection, see
+[Triggers with spaces](#triggers-with-spaces); if you imported before Snipsy could do that, run the import again to add
+them. Triggers with `/`, `\`, `$` or a backtick, or longer than 50 characters, are skipped and named. So are
 `#` to `######` and `%%`, which would rewrite headings and comments as you type, and triggers with
 an invisible character outside an emoji (a joiner such as ZWNJ U+200C or ZWJ U+200D, as in Persian `می‌خواهم` or Indic
 conjuncts, a soft hyphen, a zero-width space); the reason names the character. A keycap without its U+FE0F
 and an emoji followed by a combining mark are skipped with their own reason, and so is an emoji newer than
 the device's Unicode tables (the reason gives its code point).
-Snipsy ends a word at its own fixed separators (space, Tab, Enter, `. , ! ? ; : ( ) [ ] { } " '`; the
-ideographic space U+3000 does not count), so a trigger expands only after one of them, and it must start at the line start or right after a
-separator. CJK or Arabic punctuation such as `。` or `،` does not end a trigger, same as for
-hand-added triggers, and a trigger inside unspaced CJK text does not fire (`今日の 日付` works,
+A trigger expands only after a separator (the ideographic space U+3000 does not count), and it must start at the line
+start or right after one. CJK or Arabic punctuation such as `。` or `،` does not end a trigger until you add it to the
+[word separators](#word-separators), and a trigger inside unspaced CJK text does not fire (`今日の 日付` works,
 `今日の日付` does not). The "Expand trigger at cursor" command expands a trigger with no separator
 typed after it, when the caret is at the end of the line or before one of Snipsy's separators; it
-follows the same start rule. If you changed the word delimiters in Text Snippets, the import says so.
+follows the same start rule. If you changed the word delimiters in Text Snippets, the preview offers them as **Use its
+word separators**, off by default, because the set is shared by all your snippets; it names the triggers the change
+would cut. The default set of Text Snippets also had `$ < > \ /`. Snipsy leaves them out so that triggers such as `->`
+expand as you type, and the import does not add them; you can.
 Snipsy expands these automatically as you type (Text Snippets waited for Tab), so disable the group
 or turn on prefix mode if a trigger fires too often. Text Snippets also expanded inside code and math; the
 preview has a switch for that, **Expand in code and math**, off unless you turn it on
@@ -591,7 +626,7 @@ expands. See [Prefix mode](#prefix-mode).
 <details>
 <summary>My emoji snippets with colons (<code>:smile:</code>) don't expand</summary>
 
-`:` is a separator, so a stored trigger like `:smile:` can never be typed as one word. Settings →
+`:` is a separator by default, so a stored trigger like `:smile:` can never be typed as one word. Settings →
 Snipsy → Snippets shows a warning with a **Fix triggers** button that renames them to `smile` (same group,
 same replacement) after a preview. Triggers that would clash with an existing one are skipped and
 listed. With [prefix mode](#prefix-mode) set to `:`, you then type `:smile `.

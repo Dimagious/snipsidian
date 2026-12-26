@@ -57,6 +57,27 @@ test.describe("[B-255] manual expansion", () => {
         expect(await obsidian.editor().text()).toBe("[text](url)");
     });
 
+    // B-257: a trigger with spaces or separators has no other way to expand than a selection.
+    test("Tab and the command replace a selected trigger with spaces, typing never does", async ({ win, obsidian }) => {
+        await seedSnippets(obsidian, { "best regards": "Best,", "e.g.": "for example" });
+        await setExpansion(obsidian, { onType: true, onTab: true });
+
+        await obsidian.editor().type("best regards ");
+        expect(await obsidian.editor().text()).toBe("best regards ");
+
+        await obsidian.editor().clear();
+        await obsidian.editor().type("best regards");
+        await win.keyboard.press("Shift+Home");
+        await win.keyboard.press("Tab");
+        await expect.poll(() => obsidian.editor().text()).toBe("Best,");
+
+        await obsidian.editor().clear();
+        await obsidian.editor().type("e.g.");
+        await win.keyboard.press("Shift+Home");
+        await obsidian.runCommand("snipsidian:expand-trigger");
+        await expect.poll(() => obsidian.editor().text()).toBe("for example");
+    });
+
     test("with Expand while typing off, a trigger and a space stay text", async ({ obsidian }) => {
         await obsidian.editor().type("brb ");
         // An expansion is async (it runs after the editor update). Typing more
@@ -71,5 +92,24 @@ test.describe("[B-255] manual expansion", () => {
         await setExpansion(obsidian, { onType: true, onTab: true });
         await obsidian.editor().type("brb ");
         await expect.poll(() => obsidian.editor().text()).toBe("be right back ");
+    });
+});
+
+// B-258: the characters that end a word are a setting; it applies without a reload.
+test.describe("[B-258] word separators", () => {
+    test("an added character expands a trigger, a removed one does not and can be part of it", async ({ win, obsidian }) => {
+        await seedSnippets(obsidian, { brb: "be right back", "e.g.": "for example" });
+        await setExpansion(obsidian, { onType: true, onTab: false });
+
+        await obsidian.openSettings("snipsidian");
+        const field = win.locator(".setting-item", { hasText: "Word separators" }).locator("input[type=text]");
+        await field.fill(",-");
+        await obsidian.closeSettings();
+
+        for (const [typed, expected] of [["brb-", "be right back-"], ["brb.", "brb."], ["e.g. ", "for example "]] as const) {
+            await obsidian.editor().clear();
+            await obsidian.editor().type(typed);
+            await expect.poll(() => obsidian.editor().text(), typed).toBe(expected);
+        }
     });
 });

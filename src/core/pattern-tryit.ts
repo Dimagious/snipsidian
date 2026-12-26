@@ -2,7 +2,7 @@ import { expand, expandInstant } from "../engine/expand";
 import { findTrigger } from "../engine/match";
 import { matchPatterns, matchPatternsInOrder, type CompiledRule } from "../engine/patterns";
 import type { Dict, EditPlan, ExpandContext, ExpandInput } from "../engine/types";
-import { DEFAULT_DELIMITERS } from "../shared/delimiters";
+import { wordDelimiters } from "../shared/delimiters";
 
 /**
  * ADR-0008, Patterns page: "Try it". Replays a typed line one character at a time through the REAL engine
@@ -11,7 +11,7 @@ import { DEFAULT_DELIMITERS } from "../shared/delimiters";
  * `$filename`, `{{title}}` and `{{notedate:FMT}}` come back as their own names), the note is not touched.
  *
  * What the replay does, per character:
- *   - a separator (`DEFAULT_DELIMITERS`): literal snippets first (with the prefix setting), then the rules top to
+ *   - a separator (`wordDelimiters`): literal snippets first (with the prefix setting), then the rules top to
  *     bottom; instant rules read the line through the separator, but only while "Expand while typing" is on;
  *   - any other character: instant rules only, and only while "Expand while typing" is on (owner decision
  *     2026-11-19: with it off, an instant rule never fires, Tab only tries separator rules);
@@ -80,7 +80,7 @@ type Run = {
 };
 
 function isSeparatorChar(ch: string): boolean {
-    return DEFAULT_DELIMITERS.includes(ch);
+    return wordDelimiters().includes(ch);
 }
 
 /** Absolute offset (in the whole line) of a plan's caret. `newCursor` is a line/column relative to the insert. */
@@ -124,13 +124,13 @@ async function replay(input: TryItInput): Promise<Run> {
         const typed = before + ch;
         if (isSeparatorChar(ch)) {
             const expandInput: ExpandInput = { textBefore: before, textAfter: "", lastTyped: ch, sepCh: before.length, prefix: input.prefix };
-            const literal = findTrigger(expandInput, input.snippets, DEFAULT_DELIMITERS);
+            const literal = findTrigger(expandInput, input.snippets);
             // Who fires is looked up with the same calls `expand` makes (the plan does not say which rule it came from).
             const hit = literal
                 ? null
                 : matchPatternsInOrder({ beforeSeparator: before, atCaret: input.expandWhileTyping ? typed : undefined }, input.rules);
             if (literal || hit) {
-                const plan = await expand(expandInput, input.snippets, ctx, DEFAULT_DELIMITERS, input.rules, input.expandWhileTyping);
+                const plan = await expand(expandInput, input.snippets, ctx, wordDelimiters(), input.rules, input.expandWhileTyping);
                 if (plan) {
                     const matched = literal ? before.slice(literal.fromCh) : hit ? hit.text.slice(hit.index, hit.end) : "";
                     apply(plan, typed, { snippet: literal?.trigger, ruleId: hit?.rule.id, matched });

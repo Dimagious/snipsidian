@@ -75,3 +75,24 @@ export async function commitSnippetsAndPatterns(
         throw err;
     }
 }
+
+/**
+ * B-258: `commitSnippets` for an import that changes other settings along with the snippets: `next` replaces those
+ * settings, ONE save persists them, and a rejected save puts each back while it is still the value this call set.
+ */
+export async function commitSettings<K extends keyof SnipSidianSettings>(
+    settings: SnipSidianSettings,
+    next: Pick<SnipSidianSettings, K>,
+    save: () => Promise<void>,
+): Promise<void> {
+    const previous = { ...settings };
+    Object.assign(settings, next);
+    try {
+        await save();
+    } catch (err) {
+        for (const key of Object.keys(next) as K[]) {
+            if (settings[key] === next[key]) settings[key] = previous[key];
+        }
+        throw err;
+    }
+}

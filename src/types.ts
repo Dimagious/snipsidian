@@ -58,6 +58,10 @@ export interface SnipSidianSettings {
         /** B-255: Tab expands the trigger before the caret. Unset =
          *  `false`. Tab keeps field-session behavior (B-243) first. */
         onTab?: boolean;
+        /** B-258: the characters that end a word, besides whitespace.
+         *  Unset = `DEFAULT_SEPARATORS`. Stored as typed, read through
+         *  `effectiveSeparators`. */
+        separators?: string;
     };
     /**
      * B-138: per-group enable/disable. Top-level (not under `ui`) —

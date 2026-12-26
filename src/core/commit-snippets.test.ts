@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { commitSnippets, commitSnippetsAndPatterns } from "./commit-snippets";
+import { commitSettings, commitSnippets, commitSnippetsAndPatterns } from "./commit-snippets";
+import type { SnipSidianSettings } from "../types";
 import type { PatternRule } from "../engine/types";
 
 describe("commitSnippets (B-181)", () => {
@@ -92,5 +93,31 @@ describe("commitSnippetsAndPatterns (ADR-0008)", () => {
         ).rejects.toThrow("late failure");
         expect(settings.snippets).toBe(newerSnippets);
         expect(settings.patterns).toBe(newerPatterns);
+    });
+});
+
+describe("commitSettings (B-258)", () => {
+    const make = (): SnipSidianSettings => ({ snippets: { a: "1" }, expansion: { onTab: true } });
+
+    it("replaces the given settings with one save", async () => {
+        const settings = make();
+        const save = vi.fn(async () => undefined);
+        await commitSettings(settings, { snippets: { b: "2" }, expansion: { separators: "." } }, save);
+        expect(settings).toEqual({ snippets: { b: "2" }, expansion: { separators: "." } });
+        expect(save).toHaveBeenCalledTimes(1);
+    });
+
+    it("a rejected save puts back only what is still the value it set", async () => {
+        const settings = make();
+        const before = settings.snippets;
+        const newer = { onTab: false };
+        await expect(
+            commitSettings(settings, { snippets: { b: "2" }, expansion: { separators: "." } }, async () => {
+                settings.expansion = newer;
+                throw new Error("disk full");
+            }),
+        ).rejects.toThrow("disk full");
+        expect(settings.snippets).toBe(before);
+        expect(settings.expansion).toBe(newer);
     });
 });

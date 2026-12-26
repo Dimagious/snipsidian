@@ -54,6 +54,11 @@ describe("store/migrations: Text Snippets shape (B-254)", () => {
         expect(textSnippetsExpansion({ useTab: false, useSpace: false })).toEqual({ onType: false, onTab: false });
     });
 
+    it("changed word delimiters become the separators, the defaults leave no trace (B-258)", () => {
+        expect(textSnippetsExpansion({ wordDelimiters: ".,-" })).toEqual({ onType: false, onTab: true, separators: ".,-" });
+        expect(textSnippetsExpansion({ wordDelimiters: "$()[]{}<>,.!?;:'\"\\/" })).toEqual({ onType: false, onTab: true });
+    });
+
     it("maps only an explicit true/false, not truthy or falsy look-alikes", () => {
         expect(textSnippetsExpansion({ useSpace: "true", useTab: 0 })).toEqual({ onType: false, onTab: true });
         expect(textSnippetsExpansion({ useTab: null })).toEqual({ onType: false, onTab: true });

@@ -29,7 +29,7 @@ test.describe("Text Snippets import: Unicode, symbol and emoji triggers", () => 
             const dir = `${app.vault.configDir}/plugins/text-snippets-obsidian`;
             if (!(await app.vault.adapter.exists(dir))) await app.vault.adapter.mkdir(dir);
             await app.vault.adapter.write(`${dir}/data.json`, data);
-        }, JSON.stringify({ snippets_file: `${RECORDS.map(([t, r]) => `${t} : ${r}`).join("\n")}\n# : heading` }));
+        }, JSON.stringify({ snippets_file: `${RECORDS.map(([t, r]) => `${t} : ${r}`).join("\n")}\n# : heading\nbest regards : Best,`, wordDelimiters: ".," }));
 
         await obsidian.openSettings("snipsidian");
         await win.locator(".setting-item.mod-navigable", { hasText: "Packages" }).first().click();
@@ -39,6 +39,9 @@ test.describe("Text Snippets import: Unicode, symbol and emoji triggers", () => 
         await expect(preview).toBeVisible();
         // Only the lone `#` is named as skipped.
         await expect(preview).toContainText("1 skipped");
+        await expect(preview).toContainText("1 trigger has spaces or separators");
+        // B-258: the changed delimiters are offered, not taken.
+        await expect(preview).toContainText("Use its word separators");
         await preview.getByRole("button", { name: "Apply" }).click();
 
         await expect.poll(async () => (await readSnippets(obsidian))["text-snippets/прив"]).toBe("Привет!");

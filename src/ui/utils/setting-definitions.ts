@@ -59,7 +59,7 @@ function isEmptyDef(item: SettingGroupItem): item is SettingDefinitionEmpty {
  * rows — so General and About have one source of truth for their
  * content regardless of Obsidian version, per the ADR.
  *
- * Only `control` (toggle/dropdown), `action`, and `render` items are
+ * Only `control` (toggle/dropdown/text), `action`, and `render` items are
  * supported — the entire vocabulary General/About need. Snippets and
  * Packages stay fully imperative on both render paths (the ADR's
  * whole rationale for choosing option A), so this adapter never has
@@ -175,6 +175,17 @@ function renderControlItem(
                     applyDisabled();
                 });
             });
+        } else if (control.type === "text") {
+            const current =
+                (host.getControlValue(control.key) as string | undefined) ?? control.defaultValue ?? "";
+            s.addText((t) =>
+                t
+                    .setPlaceholder(control.placeholder ?? "")
+                    .setValue(current)
+                    .onChange(async (value: string) => {
+                        await host.setControlValue(control.key, value);
+                    }),
+            );
         }
 
         applyDisabled();

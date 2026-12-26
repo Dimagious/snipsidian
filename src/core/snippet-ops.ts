@@ -24,6 +24,10 @@ import { joinKey, splitKey, slugifyGroup } from "../store/keys";
 import {
     normalizeTrigger,
     isBadTrigger,
+    isWordlessTrigger,
+    WORDLESS_TRIGGER_MESSAGE,
+    RESERVED_TRIGGER,
+    RESERVED_TRIGGER_MESSAGE,
     SINGLE_STRUCTURAL_TRIGGER_MESSAGE,
     SINGLE_STRUCTURAL_TRIGGER_RE,
 } from "../engine/triggers";
@@ -45,10 +49,12 @@ export interface AddSnippetPlan {
 }
 
 function invalidTriggerReason(trigger: string): string {
+    if (trigger === RESERVED_TRIGGER) return `Invalid trigger: ${RESERVED_TRIGGER_MESSAGE}`;
     if (SINGLE_STRUCTURAL_TRIGGER_RE.test(trigger)) {
         return `Invalid trigger: ${SINGLE_STRUCTURAL_TRIGGER_MESSAGE}`;
     }
-    return "Invalid trigger: empty, or contains spaces, separators, / \\ or $";
+    if (isWordlessTrigger(trigger)) return `Invalid trigger: it ${WORDLESS_TRIGGER_MESSAGE}`;
+    return "Invalid trigger: empty, or contains /, \\, $, a tab or a special space";
 }
 
 /**
