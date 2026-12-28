@@ -19,9 +19,11 @@ updates:
       # The kit's peer range is >=4.8.4 <6.1.0; revisit when a kit release allows more.
       - dependency-name: "typescript"
         versions: [">=6.1.0"]
-      # Obsidian runs on its own Electron; ours only drives it for the e2e suite and moves with the kit's.
+      # Obsidian runs on its own Electron; ours only drives it for the e2e suite. Some patch releases break
+      # Obsidian's start (44.11.6, 45.5.0: see the kit's docs/e2e.md), so it stays on the version the e2e
+      # suite last passed with and moves by hand, together with an e2e run.
       - dependency-name: "electron"
-        update-types: ["version-update:semver-major"]
+        versions: [">44.11.1"]
       # Exact pins that match obsidian's peerDependencies (any other version fails `npm ci` with
       # ERESOLVE); move them by hand together with `obsidian`.
       - dependency-name: "@codemirror/*"
